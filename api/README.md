@@ -151,8 +151,8 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | [Built](internal/clubs/get.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
 | 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
 | **Memberships** | | | | | | | | |
-| 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |
-| 🟢 | DELETE | `/clubs/{clubId}/members/me` | Leaves a club. Broken: the route has no authorizer. | 🟨 | | Now | 3 | [memberships.md](endpoints/memberships.md#-delete-clubsclubidmembersme) |
+| 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | [Built](internal/memberships/memberships.go) | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |
+| 🟢 | DELETE | `/clubs/{clubId}/members/me` | Leaves a club. Broken: the route has no authorizer. In the new server, it needs a sign-in. | 🟨 | [Built](internal/memberships/memberships.go) | Now | 3 | [memberships.md](endpoints/memberships.md#-delete-clubsclubidmembersme) |
 | 🔴 | GET | `/clubs/{clubId}/members` | Lists a club's members, for its e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubidmembers) |
 | 🔴 | GET | `/clubs/{clubId}/eboard` | Lists a club's e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubideboard) |
 | 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |

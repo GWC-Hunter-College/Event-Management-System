@@ -3,11 +3,13 @@ package apitest
 // Rows of the seed, by the names the tests use. Every expected value in the tests comes
 // from database/migrations/seed/2026_09_29_baseline_seed.sql and the documented rules.
 const (
-	Kelly  = "11111111-1111-1111-1111-111111111111" // owner of GWC, member of Cooking
-	Kyle   = "22222222-2222-2222-2222-222222222222" // an admin, and on GWC's e-board
-	James  = "66666666-6666-6666-6666-666666666666" // on Cooking's e-board
-	Li     = "88888888-8888-8888-8888-888888888888" // member of GWC and Hunter CS
-	Olivia = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee" // owner of Art
+	Kelly   = "11111111-1111-1111-1111-111111111111" // owner of GWC, member of Cooking
+	Kyle    = "22222222-2222-2222-2222-222222222222" // an admin, and on GWC's e-board
+	Shohruz = "33333333-3333-3333-3333-333333333333" // owner of Hunter CS, with David
+	James   = "66666666-6666-6666-6666-666666666666" // on Cooking's e-board
+	Li      = "88888888-8888-8888-8888-888888888888" // member of GWC and Hunter CS
+	David   = "99999999-9999-9999-9999-999999999999" // owner of Hunter CS, with Shohruz
+	Olivia  = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee" // owner of Art
 
 	Newcomer = "00000000-0000-0000-0000-000000000000" // not in the seed
 

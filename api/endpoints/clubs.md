@@ -33,7 +33,7 @@ Routes are registered in [`club_routes.go`](../../infrastructure/legacy/gateway/
 | `website_url` | `GET /clubs/{clubId}` | Unchanged (snake_case). No screen shows it. |
 | `role` | `GET /me/clubs` only | Unchanged. |
 
-**Topics** ([decision 5](../README.md#decisions), 2026-09-29): a fixed list, stored and returned as lowercase keys, at most 3 per club. The list is taken to be the New club form's six topics, lowercased: `technology`, `arts`, `community`, `women in stem`, `career`, `sports`. The exact key spelling (for example `women in stem` or `women-in-stem`) is still an [open question](../README.md#open-questions). The form sends its uppercase labels today, and the design-mode fixtures use other, title-case tags; both change to the keys ([frontend changes](../coverage.md#frontend-changes)).
+**Topics** ([decision 5](../README.md#decisions), 2026-09-29): a fixed list, stored and returned as lowercase keys, at most 3 per club. The six are `technology`, `arts`, `community`, `women in stem`, `career`, and `sports`, spelled exactly like that ([decision 15](../README.md#decisions)). The form sends its uppercase labels today, and the design-mode fixtures use other, title-case tags; both change to the keys ([frontend changes](../coverage.md#frontend-changes)).
 
 ## 🟢 GET `/clubs`
 
@@ -79,7 +79,7 @@ No clubs returns `200` with `"clubs": []`.
 
 Creates a club and its `club_info` row in one transaction (`ExecInsertQuery`). The frontend's New club page (`/club/create`) calls it.
 
-**Auth:** 🔴 JWT. Any signed-in user can create a club; no admin, membership, or ownership check runs. Whether creating a club should require an admin is an [open question](../README.md#open-questions).
+**Auth:** 🔴 JWT. Any signed-in user can create a club ([decision 13](../README.md#decisions)); no admin, membership, or ownership check runs.
 
 **Request body** (the handler's `RequestBodySchema`, which embeds `models.ClubDetailed`):
 
@@ -113,13 +113,13 @@ Creates a club and its `club_info` row in one transaction (`ExecInsertQuery`). T
 
 **Known issues:**
 
-- The creator isn't added to `club_members` and no owner is set, so nobody can manage the new club. The frontend's `docs/api.md` assumes the creator becomes the owner. See [query group 29](../../database/README.md#29-club-creator-ownership) and the [open questions](../README.md#open-questions).
+- The creator isn't added to `club_members` and no owner is set, so nobody can manage the new club. The frontend's `docs/api.md` assumes the creator becomes the owner. So does [decision 13](../README.md#decisions). See [query group 29](../../database/README.md#29-club-creator-ownership).
 - New clubs aren't verified, so they don't appear in `GET /clubs?verified=true`.
 - The frontend also sends `logo` (a `blob:` URL in design mode) and `tags`; the handler ignores both.
 
 **Proposed contract** (Need: **Now**; screen: New club form). Fixes [M4](../coverage.md#m4-the-creator-doesnt-become-the-clubs-owner) and [M13](../coverage.md#m13-club-fields-description-tags-member-count-logo).
 
-- **Auth:** 🔴 JWT. Whether it also needs an admin is [open](../README.md#open-questions).
+- **Auth:** 🔴 JWT. Any signed-in student, who becomes the owner ([decision 13](../README.md#decisions)).
 - **Request body:**
 
   ```json

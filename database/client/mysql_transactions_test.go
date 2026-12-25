@@ -35,6 +35,45 @@ func (r runner) must(path string, args ...any) error {
 	return err
 }
 
+// TestWithTxOnMySQL covers what a mock can't: what other connections see. The flows below
+// all run through WithTx too.
+func TestWithTxOnMySQL(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	rename := func(tx *Tx, title string) error {
+		_, err := tx.Exec(ctx, NewQuery("events/update/UPDATE_event.sql", title, nil, nil, day(1, 0, 0), day(2, 0, 0), "UTC", resume))
+		return err
+	}
+
+	db := newDB(t)
+	if err := db.client.WithTx(ctx, func(tx *Tx) error {
+		if err := rename(tx, "Renamed"); err != nil {
+			return err
+		}
+		equal(t, "the title other connections see before the commit", db.event(resume).Title, "Resume Workshop")
+		var inside eventRow
+		if err := tx.Get(ctx, &inside, NewQuery("events/read/SELECT_event.sql", resume, false)); err != nil {
+			return err
+		}
+		equal(t, "the title inside the transaction", inside.Title, "Renamed")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "the title after the commit", db.event(resume).Title, "Renamed")
+
+	before := db.data()
+	if err := db.client.WithTx(ctx, func(tx *Tx) error { return errors.Join(rename(tx, "Refused"), errRefused) }); !errors.Is(err, errRefused) {
+		t.Errorf("error = %v, want %v", err, errRefused)
+	}
+	func() {
+		defer func() { _ = recover() }()
+		_ = db.client.WithTx(ctx, func(tx *Tx) error { panic(rename(tx, "Panicked")) })
+	}()
+	db.unchanged("after a failure and a panic", before)
+	db.run("events/update/UPDATE_event.sql", "The row is free again", nil, nil, day(1, 0, 0), day(2, 0, 0), "UTC", resume)
+}
+
 func (db *testDB) commit(flow step) {
 	db.Helper()
 	if err := db.tx(flow); err != nil {

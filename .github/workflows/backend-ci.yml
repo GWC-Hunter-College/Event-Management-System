@@ -1,10 +1,10 @@
 name: Backend CI
 
+# Every pull request runs this, whatever its base branch, so stacked ones are checked too.
 # There are no path filters on purpose. A required check that a filter skips never
 # reports, and the pull request waits for it forever.
 on:
   pull_request:
-    branches: [staging, production]
   push:
     branches: [staging]
 
@@ -62,6 +62,44 @@ jobs:
         env:
           EMS_TEST_MYSQL_DSN: root:root@tcp(127.0.0.1:3306)/
 
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    services:
+      mysql: # as for the database job
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then echo "Run gofmt on:"; echo "$files"; exit 1; fi
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test -race -count=1 -timeout 10m ./...
+        env:
+          EMS_TEST_MYSQL_DSN: root:root@tcp(127.0.0.1:3306)/
+
   hosting:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -101,7 +139,7 @@ jobs:
   backend-ci:
     name: backend-ci
     if: always() # a skipped job would count as passed
-    needs: [database, hosting, docs]
+    needs: [database, api, hosting, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

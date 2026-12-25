@@ -42,6 +42,8 @@ It never updates the email of an existing row.
 
 **Status:** ✅ Implemented.
 
+**In the new server:** built, `Gate.SignedIn` in [`internal/auth/auth.go`](../internal/auth/auth.go). It checks the token first, then does the steps above. Every signed-in route goes through it, so a failure here is always a `500`, and a token with no `sub` is a `401`.
+
 **Known issues:**
 
 - Handlers map its errors differently: `POST /clubs` returns `400`, the other handlers return `500`, and the `/me` handlers return `400` only for a missing `sub`.

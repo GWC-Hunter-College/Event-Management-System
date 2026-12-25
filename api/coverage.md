@@ -196,7 +196,7 @@ Where the frontend and backend disagree. M1–M7 were recorded in the Phase 1 re
 
 - **Frontend:** `docs/api.md` says the creator becomes the owner, the mock does so, and `ClubForm.tsx` redirects to the new club page, where managing it requires `owner` or `eboard`.
 - **Backend:** `POST /clubs` inserts `clubs` and `club_info` only; nobody can manage the new club.
-- **Change: backend.** Insert the owner membership in the same transaction ([query group 29](../database/README.md#29-club-creator-ownership)). Whether club creation should require an admin is still an [open question](README.md#open-questions).
+- **Change: backend.** Insert the owner membership in the same transaction ([query group 29](../database/README.md#29-club-creator-ownership)). Any signed-in student can create a club ([decision 13](README.md#decisions)).
 
 ### M5. The access token has no `email` claim
 

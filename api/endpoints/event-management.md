@@ -37,7 +37,7 @@ Returns an event in any status (draft, posted, or cancelled) with its descriptio
   { "message": "Succesfully fetched event 42", "event": { /* event object */ } }
   ```
 
-**Open:** which statuses managers may see, and whether an event's author gets any rights of their own.
+**Open:** which statuses managers may see. An event's author gets no rights of their own ([decision 14](../README.md#decisions)).
 
 **Queries** (3): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 2. [`events/read/SELECT_event.sql`](../../database/queries/events/read/SELECT_event.sql) (read, `public_only` `FALSE`; no row is `404`) → 3. [`events/images/list/SELECT_event_images.sql`](../../database/queries/events/images/list/SELECT_event_images.sql) (read, `images`)
 

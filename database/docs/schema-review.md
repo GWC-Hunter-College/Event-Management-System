@@ -31,7 +31,7 @@ Follow-up decisions, also taken on 2026-09-29, in answer to the queries' open qu
 11. **One role per member:** `club_members.role ENUM('member', 'eboard', 'owner') NOT NULL DEFAULT 'member'` replaces the two flags. The e-board list is `role IN ('eboard', 'owner')`. A club's last owner can't be demoted and can't leave ([M2](#m2-one-role-per-member)).
 12. **Admins:** admins add and remove other admins, but the last admin can't be removed, including by themselves. A developer creates the first admin with a one-off SQL insert ([database/README.md](../README.md#the-first-admin)).
 
-Still open: whether an event's author, or an admin, gets management rights beyond the linked clubs' e-board and owners.
+An event's author, or an admin, gets no management rights beyond the linked clubs' e-board and owners ([API decision 14](../../api/README.md#decisions)).
 
 ## Summary
 
@@ -429,4 +429,4 @@ Collected from the findings above. The queries in [`queries/`](../queries/) foll
 
 ## Open questions
 
-- Whether an event's author, or an admin, gets management rights beyond the linked clubs' e-board and owners. Nothing in the schema depends on the answer: `fk_author_id` and `admins` already exist.
+None. The last one, whether an event's author or an admin gets management rights of their own, was settled: they don't ([API decision 14](../../api/README.md#decisions)).

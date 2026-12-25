@@ -1,6 +1,6 @@
 # Database module
 
-The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 83 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). Nothing calls it yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/), and the module has no migration runner.
+The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 83 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). The new API server in [`api/`](../api/README.md#running-the-server) uses it, but isn't deployed yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/). The module has no migration runner.
 
 This file is also the map of every query the API needs, as [32 query groups](#query-groups), each linked to its SQL and the endpoints it serves. The [directory layout](#directory-layout) lists every file, and [Transactions](#transactions) gives the order and boundary of every endpoint that runs more than one statement.
 
@@ -266,7 +266,7 @@ The integration tests ([Running the tests](#running-the-tests)) found these, in 
 
 ## Transactions
 
-Endpoints that run more than one statement. Each "in one transaction" workflow runs its statements in this order. The client's exported helpers cover only some of them ([open question](#open-questions)). Every endpoint's section in [`api/endpoints/`](../api/endpoints/) has a **Queries** line that links the same files in the same order, with the authorization checks, and covers the single-statement endpoints too; the [endpoint index](../api/README.md#endpoints) counts them.
+Endpoints that run more than one statement. Each "in one transaction" workflow runs its statements in this order. The client's `WithTx` runs any of them, including the ones that read a row and then decide ([how](#shared-application-query-access)). Every endpoint's section in [`api/endpoints/`](../api/endpoints/) has a **Queries** line that links the same files in the same order, with the authorization checks, and covers the single-statement endpoints too; the [endpoint index](../api/README.md#endpoints) counts them.
 
 | Endpoint | Order | Boundary |
 | --- | --- | --- |
@@ -320,13 +320,13 @@ The server takes a few seconds to start, and the tests about 15. `-count=1` stop
 - **Databases.** Each test creates its own database, named `ems_test_` and a random suffix, and drops it afterwards. The tests refuse to create or drop any other name, or to use a DSN that names one. A killed run can leave some behind, which are safe to drop.
 - **Server.** It needs MySQL 8.0's default `sql_mode`, and an account that can create databases, set the session `timestamp`, and read `performance_schema`, such as root.
 - **Clock.** Each connection's `timestamp` is fixed, so `CURRENT_TIMESTAMP` and `UTC_TIMESTAMP()` stand still. Tests check a 30-day limit to the second by moving the clock.
-- **CI.** [`backend-ci.yml`](../.github/workflows/backend-ci.yml) runs them on every pull request into `staging` or `production`, and on pushes to `staging`. There, a missing `EMS_TEST_MYSQL_DSN` is a failure, not a skip.
+- **CI.** [`backend-ci.yml`](../.github/workflows/backend-ci.yml) runs them on every pull request, whatever its base branch, and on pushes to `staging`. There, a missing `EMS_TEST_MYSQL_DSN` is a failure, not a skip.
 
-The integration tests are the `client/mysql_*_test.go` files:
+The [`dbtest`](dbtest/) package makes the databases, for this module's tests and the API's. The integration tests are the `client/mysql_*_test.go` files:
 
 | File | Covers |
 | --- | --- |
-| `mysql_harness_test.go` | The server, the test databases, the clock, and helpers. |
+| `mysql_harness_test.go` | A client on a test database from [`dbtest/`](dbtest/), and helpers. |
 | `mysql_schema_test.go` | Up, down, up; the constraints. |
 | `mysql_seed_test.go` | The facts in the seed's header. The seed's rows by name. |
 | `mysql_queries_test.go` | One test for every query file, and the check that none is missing. |
@@ -384,7 +384,7 @@ Legacy access is implemented by [`query_client.go`](../infrastructure/legacy/uti
 - `Get`, `Select`, and `Exec` don't use context-aware database methods.
 - The unused `ChangeDatabase` helper concatenates `USE ` with a caller-supplied database name; the module doesn't include it.
 
-The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transaction operations. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 83 query files and reads their complete bytes.
+The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transactions. `WithTx(ctx, func(tx *client.Tx) error)` runs a function in one transaction: it commits when the function returns nil, and rolls back when it returns an error or panics. `Tx` has the same `Get`, `Select`, and `Exec`, and `Runner` is the interface both satisfy. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 83 query files and reads their complete bytes.
 
 Client configuration the baseline needs ([T1](docs/schema-review.md#t1-store-start-and-end-in-utc)): `ParseTime = true`, `Loc = UTC`, and `Params["time_zone"] = "'+00:00'"`. The go-sql-driver default `clientFoundRows = false` is assumed: affected-row counts are *changed* rows, which the 0-row checks above rely on. The driver's default collation, `utf8mb4_general_ci`, works. A query that compares a column with a `CAST` parameter in a derived table has to name the tables' collation ([why](#fixed-defects)).
 
@@ -466,7 +466,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 ### 14. Event authorization
 
 **Status:** ✅ · **Endpoints:** 🔵 event role check, used by every `/auth/events` route and the event image routes.
-**Files:** `authorization/events/can_manage/IS_student_authorized_event.sql` (fixed: reads `role`), and `manages_owner_club/IS_student_owner_club_manager.sql` for restore. Whether an event's author or an admin gets rights of their own is an [open question](#open-questions).
+**Files:** `authorization/events/can_manage/IS_student_authorized_event.sql` (fixed: reads `role`), and `manages_owner_club/IS_student_owner_club_manager.sql` for restore. An event's author or an admin gets no rights of their own ([decision 14](../api/README.md#decisions)).
 
 ### 15. Event-image metadata confirmation
 
@@ -547,7 +547,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 **Status:** ✅ · **Endpoints:** 🔴 [`POST /clubs`](../api/endpoints/clubs.md#-post-clubs).
 **Files:** `clubs/create/INSERT_club_owner.sql`, inside the club create transaction.
-**Notes:** Written to the proposed `POST /clubs` contract, which makes the creator the owner. Whether creating a club should also require an admin is still an [API open question](../api/README.md#open-questions).
+**Notes:** Written to the proposed `POST /clubs` contract, which makes the creator the owner. Any signed-in student can create one ([decision 13](../api/README.md#decisions)).
 
 ### 30. Club update
 
@@ -590,10 +590,8 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 Product and data decisions the code doesn't settle:
 
 - Whether request-time student sync updates a changed email on an existing row.
-- Whether an event's author or an admin gets management rights beyond the linked clubs' e-board and owners. (An admin can already restore an event and take down an image.)
 - What "their clubs" means in `GET /admins`.
 - Whether unused `student_info` and `event_tags` are requirements or unserved schema. Nothing proposes deleting them.
-- How the API runs a transaction that reads and then decides, such as `PATCH /auth/events/{eventId}`. The client exports only `ExecMulti` and `ExecInsertQuery`, which run a fixed list of writes. `POST /clubs` doesn't fit either, because `INSERT_club_owner.sql` takes the new club's id second. The tests use the client's unexported `withTx`.
 - Whether to keep [`SELECT_announcement_status.sql`](queries/announcements/read/SELECT_announcement_status.sql), which no endpoint runs ([why](#transactions)), or remove it and its embed entry with the next SQL change.
 
 ## Files
@@ -605,9 +603,11 @@ Product and data decisions the code doesn't settle:
 - `database/go.mod` and `go.sum`: the independent module (Go 1.23.0 directive, Go 1.24.3 toolchain).
 - `database/migrations/schema/`: the baseline up and down files.
 - `database/migrations/seed/`: the development seed.
+- `database/migrations/migrations.go`: embeds the schema and seed files, for the tests. Nothing applies them to a real database.
 - `database/migrations/history/`: the older schema and seed files, never applied.
 - `database/models/`: the five legacy model files, unchanged.
 - `database/queries/`: the 83 query files, `queries.go` (the embed list and `Load`), and the tests.
-- `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers; no callers yet. Its `mysql_*_test.go` files are the module's integration tests.
+- `database/dbtest/`: test databases for this module's tests and the API's: the server from `EMS_TEST_MYSQL_DSN`, the `ems_test_` prefix, the frozen clock, and loading the schema and seed.
+- `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers, used by [`api/`](../api/LAYOUT.md). Its `mysql_*_test.go` files are the module's integration tests.
 
 To run the tests, see [Running the tests](#running-the-tests). None of them connect to AWS.

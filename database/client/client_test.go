@@ -8,6 +8,7 @@ import (
 	"net"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/go-sql-driver/mysql"
@@ -81,6 +82,14 @@ func TestOpenIsLazyAndPingUsesCallerContext(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("dial calls = %d, want 1", calls)
+	}
+}
+
+func TestLimitPool(t *testing.T) {
+	c, _ := mockClient(t)
+	c.LimitPool(3, time.Minute)
+	if got := c.conn.Stats().MaxOpenConnections; got != 3 {
+		t.Errorf("the pool opens up to %d connections, want 3", got)
 	}
 }
 
@@ -296,6 +305,80 @@ func TestTransactionFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWithTx(t *testing.T) {
+	failure := errors.New("the callback failed")
+	// readThenWrite reads a student, decides on what it read, and then writes.
+	readThenWrite := func(ctx context.Context, result error) func(*Tx) error {
+		return func(tx *Tx) error {
+			var student models.Student
+			if err := tx.Get(ctx, &student, NewQuery(studentPath, "student-1")); err != nil {
+				return err
+			}
+			var clubs []models.Club
+			if err := tx.Select(ctx, &clubs, NewQuery(clubsPath, false)); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, NewQuery(insertPath, student.Email+" club")); err != nil {
+				return err
+			}
+			return result
+		}
+	}
+	expect := func(t *testing.T, mock sqlmock.Sqlmock) {
+		mock.ExpectBegin()
+		mock.ExpectQuery(statement(t, studentPath)).WithArgs("student-1").
+			WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow("student-1", "Kelly")).RowsWillBeClosed()
+		mock.ExpectQuery(statement(t, clubsPath)).WithArgs(false).
+			WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(1, "GWC")).RowsWillBeClosed()
+		mock.ExpectExec(statement(t, insertPath)).WithArgs("Kelly club").WillReturnResult(sqlmock.NewResult(42, 1))
+	}
+	ctx := context.Background()
+
+	t.Run("commits when the callback succeeds", func(t *testing.T) {
+		c, mock := mockClient(t)
+		expect(t, mock)
+		mock.ExpectCommit()
+		if err := c.WithTx(ctx, readThenWrite(ctx, nil)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("rolls back when it fails", func(t *testing.T) {
+		c, mock := mockClient(t)
+		expect(t, mock)
+		mock.ExpectRollback()
+		if err := c.WithTx(ctx, readThenWrite(ctx, failure)); !errors.Is(err, failure) {
+			t.Fatalf("error = %v, want %v", err, failure)
+		}
+	})
+	t.Run("rolls back when it panics", func(t *testing.T) {
+		c, mock := mockClient(t)
+		mock.ExpectBegin()
+		mock.ExpectRollback()
+		defer func() {
+			if got := recover(); got != failure {
+				t.Errorf("recovered %v, want the callback's own panic", got)
+			}
+		}()
+		_ = c.WithTx(ctx, func(*Tx) error { panic(failure) })
+	})
+	t.Run("reports a failed commit", func(t *testing.T) {
+		c, mock := mockClient(t)
+		mock.ExpectBegin()
+		mock.ExpectCommit().WillReturnError(failure)
+		if err := c.WithTx(ctx, func(*Tx) error { return nil }); !errors.Is(err, failure) {
+			t.Fatalf("error = %v, want %v", err, failure)
+		}
+	})
+	t.Run("doesn't run the callback without a transaction", func(t *testing.T) {
+		c, mock := mockClient(t)
+		mock.ExpectBegin().WillReturnError(failure)
+		err := c.WithTx(ctx, func(*Tx) error { t.Error("the callback ran"); return nil })
+		if !errors.Is(err, failure) {
+			t.Fatalf("error = %v, want %v", err, failure)
+		}
+	})
 }
 
 func TestExecInsertQueryRejectsInvalidBatch(t *testing.T) {

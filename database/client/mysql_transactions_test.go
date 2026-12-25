@@ -874,3 +874,26 @@ func TestJoinLeaveAndRoles(t *testing.T) {
 	refused("the new last owner steps down", setRole(li, "eboard"))
 	equal(t, "Art's members", db.roles(art), map[string]string{li: "owner"})
 }
+
+// Joining a club mustn't wait for someone else who is joining. When each could wait for
+// the other, students who joined at the same moment got a deadlock error.
+func TestJoinsDontWaitForEachOther(t *testing.T) {
+	t.Parallel()
+	db := newDB(t)
+	const join = "clubs/members/create/INSERT_club_member.sql"
+	const first, second = "abababab-0000-0000-0000-000000000001", "abababab-0000-0000-0000-000000000002"
+	for _, student := range []string{first, second} {
+		db.run("students/ensure/UPSERT_student_sub_only.sql", student)
+	}
+	db.commit(func(tx runner) error {
+		if err := tx.must(join, art, first); err != nil {
+			return err
+		}
+		// The first student's row is written but not committed.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, err := db.client.Exec(ctx, NewQuery(join, art, second))
+		return err
+	})
+	equal(t, "Art's members", db.roles(art), map[string]string{olivia: "owner", first: "member", second: "member"})
+}

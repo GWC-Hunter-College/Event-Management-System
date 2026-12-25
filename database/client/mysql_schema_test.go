@@ -31,8 +31,8 @@ func TestSchemaUpDownUp(t *testing.T) {
 	db := newEmptyDB(t, loadTime)
 	db.migrateUp()
 	first := db.schemaDump()
-	// 18 tables, 3 views and the topic rows.
-	equal(t, "objects created", len(first), 22)
+	// 19 tables, 3 views and the topic rows.
+	equal(t, "objects created", len(first), 23)
 	for name, statement := range first {
 		if statement == "" {
 			t.Errorf("no definition for %s", name)
@@ -70,6 +70,7 @@ func TestConstraintsRejectBadData(t *testing.T) {
 		event        = "INSERT INTO events (title, status, start_date, end_date) VALUES ('x', ?, ?, ?)"
 		announcement = "INSERT INTO announcements (title, status, posted_at) VALUES ('x', ?, ?)"
 		image        = "INSERT INTO images (id, purpose, object_key, mimetype) VALUES ('new', 'event-image', ?, 'image/png')"
+		notification = "INSERT INTO notifications (fk_recipient_id, type, fk_club_id, fk_actor_id, fk_announcement_id) VALUES (?, 'x', ?, ?, ?)"
 	)
 	start := day(1, 12, 0)
 	for _, test := range []struct {
@@ -104,6 +105,11 @@ func TestConstraintsRejectBadData(t *testing.T) {
 		{"deleting a file a club uses", errReferenced, "fk_clubs_logo", "DELETE FROM images WHERE id = ?", []any{gwcLogo}},
 		{"deleting a file an event uses", errReferenced, "fk_events_thumbnail", "DELETE FROM images WHERE id = ?", []any{hackathonFlyer}},
 		{"deleting a file a gallery uses", errReferenced, "fk_event_images_image", "DELETE FROM images WHERE id = ?", []any{groupPhoto}},
+		{"a notification for nobody", errNull, "fk_recipient_id", notification, []any{nil, gwc, kelly, welcome}},
+		{"a notification for someone unknown", errNoParent, "fk_notifications_recipient", notification, []any{nobody, gwc, kelly, welcome}},
+		{"a notification from an unknown club", errNoParent, "fk_notifications_club", notification, []any{li, noClub, kelly, welcome}},
+		{"a notification that nobody known caused", errNoParent, "fk_notifications_actor", notification, []any{li, gwc, nobody, welcome}},
+		{"a notification about an unknown announcement", errNoParent, "fk_notifications_announcement", notification, []any{li, gwc, kelly, noAnnouncement}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := seeded.client.conn.Exec(test.statement, test.args...)
@@ -124,4 +130,28 @@ func TestConstraintsRejectBadData(t *testing.T) {
 	seeded.raw(announcement, "draft", nil)
 	seeded.raw(announcement, "posted", start)
 	seeded.raw("INSERT INTO events_to_clubs VALUES (1, 3, FALSE)")
+}
+
+// What becomes of a notification when something it points at is deleted for good.
+func TestDeletingWhatANotificationPointsAt(t *testing.T) {
+	t.Parallel()
+	db := newDB(t)
+	const (
+		leaver = "13131313-1313-1313-1313-131313131313" // in no club, so the row can be deleted
+		chess  = 10
+	)
+	db.raw("INSERT INTO students (id) VALUES (?)", leaver)
+	db.raw("INSERT INTO clubs (id, name) VALUES (?, 'Chess Club')", chess)
+	db.raw("INSERT INTO notifications (id, fk_recipient_id, type, fk_club_id, fk_actor_id, fk_announcement_id) VALUES (20, ?, 'x', ?, ?, ?), (21, ?, 'x', ?, ?, ?)",
+		leaver, gwc, kelly, welcome, li, chess, leaver, welcome)
+
+	db.raw("DELETE FROM students WHERE id = ?", leaver)
+	equal(t, "the notification for them", db.count("notifications WHERE id = 20"), 0)
+	equal(t, "the notification they caused", db.count("notifications WHERE id = 21 AND fk_actor_id IS NULL"), 1)
+
+	_, err := db.client.conn.Exec("DELETE FROM clubs WHERE id = ?", chess)
+	wantMySQLError(t, err, errReferenced, "fk_notifications_club")
+
+	db.raw("DELETE FROM announcements WHERE id = ?", welcome)
+	equal(t, "notifications left", db.rawIDs("SELECT id FROM notifications ORDER BY id"), []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"})
 }

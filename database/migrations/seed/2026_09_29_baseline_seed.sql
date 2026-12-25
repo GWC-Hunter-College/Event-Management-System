@@ -19,6 +19,7 @@
 --     one photo in two galleries, and soft-deleted images inside and outside retention.
 --   History: one entry each for an event created, updated, cancelled and deleted, one
 --     for a flyer replaced and one for a logo, by owners and by e-board members.
+--   Notifications: read, unread, and about an announcement that has been deleted since.
 --   Students: one with a NULL email, as request-time sync creates from an access token.
 --   Admins: two, so removing one is allowed and removing the second is refused.
 
@@ -271,3 +272,24 @@ INSERT INTO audit_log (id, entity_type, entity_id, entity_label, action, fk_acto
      '{"status": "posted"}', '{"status": "cancelled"}', CURRENT_TIMESTAMP - INTERVAL 1 DAY),
   (6, 'event', 5, 'Game Night', 'updated', '44444444-4444-4444-4444-444444444444', 'eboard', '[2]',
      '{"title": "Board Games"}', '{"title": "Game Night"}', CURRENT_TIMESTAMP - INTERVAL 1 HOUR);
+
+-- Notifications: what announcements 4, 1, 2 and 5 sent when they were posted, in that
+-- order. The posting club's members got one each, except the author. Announcement 6 told
+-- nobody, because its author is the Drama Club's only member.
+--   1 and 2: Shohruz and Li no longer see these, because announcement 4 is deleted.
+--   4 and 5: read by Li and by Kyle. The rest are unread.
+INSERT INTO notifications (id, fk_recipient_id, type, fk_club_id, fk_actor_id, fk_announcement_id, created_at, read_at) VALUES
+  (1, '33333333-3333-3333-3333-333333333333', 'announcement.posted', 3, '99999999-9999-9999-9999-999999999999', 4, CURRENT_TIMESTAMP - INTERVAL 8 DAY, NULL),
+  (2, '88888888-8888-8888-8888-888888888888', 'announcement.posted', 3, '99999999-9999-9999-9999-999999999999', 4, CURRENT_TIMESTAMP - INTERVAL 8 DAY, NULL),
+  (3, '99999999-9999-9999-9999-999999999999', 'announcement.posted', 3, '33333333-3333-3333-3333-333333333333', 1, CURRENT_TIMESTAMP - INTERVAL 2 DAY, NULL),
+  (4, '88888888-8888-8888-8888-888888888888', 'announcement.posted', 3, '33333333-3333-3333-3333-333333333333', 1, CURRENT_TIMESTAMP - INTERVAL 2 DAY, CURRENT_TIMESTAMP - INTERVAL 1 DAY),
+  (5, '22222222-2222-2222-2222-222222222222', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 2, CURRENT_TIMESTAMP - INTERVAL 1 DAY, CURRENT_TIMESTAMP - INTERVAL 20 HOUR),
+  (6, '44444444-4444-4444-4444-444444444444', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 2, CURRENT_TIMESTAMP - INTERVAL 1 DAY, NULL),
+  (7, '77777777-7777-7777-7777-777777777777', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 2, CURRENT_TIMESTAMP - INTERVAL 1 DAY, NULL),
+  (8, '88888888-8888-8888-8888-888888888888', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 2, CURRENT_TIMESTAMP - INTERVAL 1 DAY, NULL),
+  (9, '12121212-1212-1212-1212-121212121212', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 2, CURRENT_TIMESTAMP - INTERVAL 1 DAY, NULL),
+  (10, '22222222-2222-2222-2222-222222222222', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 5, CURRENT_TIMESTAMP - INTERVAL 12 HOUR, NULL),
+  (11, '44444444-4444-4444-4444-444444444444', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 5, CURRENT_TIMESTAMP - INTERVAL 12 HOUR, NULL),
+  (12, '77777777-7777-7777-7777-777777777777', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 5, CURRENT_TIMESTAMP - INTERVAL 12 HOUR, NULL),
+  (13, '88888888-8888-8888-8888-888888888888', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 5, CURRENT_TIMESTAMP - INTERVAL 12 HOUR, NULL),
+  (14, '12121212-1212-1212-1212-121212121212', 'announcement.posted', 2, '11111111-1111-1111-1111-111111111111', 5, CURRENT_TIMESTAMP - INTERVAL 12 HOUR, NULL);

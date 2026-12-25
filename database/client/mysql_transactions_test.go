@@ -866,6 +866,8 @@ func TestPurge(t *testing.T) {
 	db := newDB(t)
 	// The auditions event's photo is also in demo day's gallery, so it has to stay.
 	db.raw("INSERT INTO event_images (fk_event_id, fk_image_id) VALUES (?, ?)", demoDay, stagePhoto)
+	// A purged announcement has to take its notifications with it.
+	db.raw("INSERT INTO notifications (id, fk_recipient_id, type, fk_announcement_id) VALUES (20, ?, 'announcement.posted', ?)", li, auditionsNews)
 	records := []Query{
 		NewQuery("events/purge/UPDATE_images_of_purgeable_events.sql"),
 		NewQuery("events/purge/DELETE_purgeable_events.sql"),
@@ -894,6 +896,7 @@ func TestPurge(t *testing.T) {
 	equal(t, "files purged, oldest first", purge(db), []string{auditionsFlyer, oldLogo})
 	equal(t, "events", db.rawIDs("SELECT id FROM events ORDER BY id"), []string{"1", "2", "3", "4", "5", "6", "7", "9", "10", "11"})
 	equal(t, "announcements", db.rawIDs("SELECT id FROM announcements ORDER BY id"), []string{"1", "2", "3", "4", "5"})
+	equal(t, "notifications", db.count("notifications"), 14) // the seed's own
 	equal(t, "demo day's gallery", len(db.gallery(demoDay)), 2)
 	after := db.data()
 	equal(t, "files purged the second time", purge(db), []string{})

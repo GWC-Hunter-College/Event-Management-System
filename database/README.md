@@ -70,7 +70,7 @@ Once a real database exists, changes go in new dated migrations after the baseli
 
 ![Legacy (November) database schema](assets/database-schema.png)
 
-[`assets/database-schema.png`](assets/database-schema.png), above, still shows the old November schema that legacy deploys, until it's replaced with an export of `schema.dbml`. The baseline adds `topics` and `club_tags`, the image columns, `club_members.role` in place of the two flags, the announcement tables, `audit_log`, and the three views, and removes `archived`; see the table below.
+[`assets/database-schema.png`](assets/database-schema.png), above, still shows the old November schema that legacy deploys, until it's replaced with an export of `schema.dbml`. The baseline adds `topics` and `club_tags`, the image columns, `club_members.role` in place of the two flags, the announcement tables, `audit_log`, `notifications`, and the three views, and removes `archived`; see the table below.
 
 ### Tables and views
 
@@ -94,6 +94,7 @@ Once a real database exists, changes go in new dated migrations after the baseli
 | `announcements` | Club updates: title, body, `status` `draft` or `posted`, `posted_at` (set exactly when posted), `deleted_at` soft delete | Create, update, post, soft delete, restore (30 days), admin purge; read through `announcement_details`. |
 | `announcements_to_clubs` | Announcement-to-club links, at most one owner club per announcement | Create, associate replacement, club lists, announcement authorization. |
 | `audit_log` | Edit history: one row per change to a club, an event or an announcement, with who, when, and the fields before and after | Added by every such change, in its transaction. Nothing reads it yet. |
+| `notifications` | One row for each student told about something, pointing at what it's about, with `read_at` | None yet. |
 | `event_details` (view) | One row per event that isn't soft-deleted, with flyer, description, photo count, owner club, and co-hosts | Every event read. |
 | `announcement_details` (view) | One row per announcement that isn't soft-deleted, with owner club and co-owning clubs | Every announcement read. |
 | `club_details` (view) | One row per club, with logo, `club_info`, tags, member count, and verified | Club list and detail. |

@@ -342,6 +342,31 @@ Table audit_log {
 }
 
 // ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+Table notifications {
+  id bigint [pk, increment, not null, note: 'Newer notifications have higher ids. The list is ordered and paged by it.']
+  fk_recipient_id char(36) [not null, note: 'The student it is for.']
+  type varchar(40) [not null, note: 'A key the API knows, such as announcement.posted. Not constrained: a new type needs new code anyway.']
+  fk_club_id int [null, note: 'The club it is from.']
+  fk_actor_id char(36) [null, note: 'The student who caused it, and is not told about it. Set to NULL if that student is deleted.']
+  fk_announcement_id int [null, note: 'What it is about. Later types add a column of their own, and each row sets exactly one of them.']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  read_at timestamp [null, note: 'NULL until the student has read it.']
+
+  indexes {
+    (fk_recipient_id, id) [name: 'idx_notifications_recipient']
+    (fk_recipient_id, read_at) [name: 'idx_notifications_recipient_unread']
+    fk_club_id [name: 'idx_notifications_club']
+    fk_actor_id [name: 'idx_notifications_actor']
+    fk_announcement_id [name: 'idx_notifications_announcement']
+  }
+
+  Note: 'One row for each student who is told about something, written in the same transaction as the change. The API builds the text from what the row points at, so nothing here copies a title.'
+}
+
+// ---------------------------------------------------------------------------
 // Table groups
 // ---------------------------------------------------------------------------
 
@@ -379,6 +404,10 @@ TableGroup announcements {
 
 TableGroup edit_history {
   audit_log
+}
+
+TableGroup notifications {
+  notifications
 }
 
 // ---------------------------------------------------------------------------
@@ -419,3 +448,9 @@ Ref fk_announcements_to_clubs_club: announcements_to_clubs.fk_club_id > clubs.id
 
 // Edit history
 Ref fk_audit_log_actor: audit_log.fk_actor_id > students.id [delete: set null]
+
+// Notifications
+Ref fk_notifications_recipient: notifications.fk_recipient_id > students.id [delete: cascade]
+Ref fk_notifications_club: notifications.fk_club_id > clubs.id
+Ref fk_notifications_actor: notifications.fk_actor_id > students.id [delete: set null]
+Ref fk_notifications_announcement: notifications.fk_announcement_id > announcements.id [delete: cascade]

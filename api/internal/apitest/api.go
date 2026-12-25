@@ -29,7 +29,8 @@ type API struct {
 	testing.TB
 	URL     string
 	Cognito *Cognito
-	SQL     *sql.DB // to set up a test, or to see what a request changed
+	DB      *client.Client // the server's own
+	SQL     *sql.DB        // to set up a test, or to see what a request changed
 }
 
 // New starts a server for this test alone. Without a MySQL server, it skips the test.
@@ -49,7 +50,7 @@ func New(t testing.TB) *API {
 	direct := sql.OpenDB(connector)
 	t.Cleanup(func() { direct.Close() })
 
-	a := &API{TB: t, Cognito: NewCognito(t), SQL: direct}
+	a := &API{TB: t, Cognito: NewCognito(t), DB: db, SQL: direct}
 	server := httptest.NewServer(server.New(server.Deps{
 		DB:             db,
 		Tokens:         auth.NewCognito(a.Cognito.Issuer, a.Cognito.ClientID),
@@ -76,6 +77,44 @@ func (a *API) Run(statement string, args ...any) {
 	if _, err := a.SQL.Exec(statement, args...); err != nil {
 		a.Fatalf("%s: %v", statement, err)
 	}
+}
+
+// WantHistory checks the entries that a club or an event has in the edit history, oldest
+// first. Each is a JSON object: action, label, actor, role, clubs, old and new.
+func (a *API) WantHistory(entity string, id int, want ...string) {
+	a.Helper()
+	rows, err := a.SQL.Query(`SELECT JSON_OBJECT('action', action, 'label', entity_label, 'actor', fk_actor_id, 'role', actor_role,
+		'clubs', club_ids, 'old', old_values, 'new', new_values) FROM audit_log WHERE entity_type = ? AND entity_id = ? ORDER BY id`, entity, id)
+	if err != nil {
+		a.Fatal(err)
+	}
+	defer rows.Close()
+	got := []any{}
+	for rows.Next() {
+		var entry string
+		if err := rows.Scan(&entry); err != nil {
+			a.Fatal(err)
+		}
+		got = append(got, parse(a, entry))
+	}
+	if err := rows.Err(); err != nil {
+		a.Fatal(err)
+	}
+	expected := []any{}
+	for _, entry := range want {
+		expected = append(expected, parse(a, entry))
+	}
+	if !reflect.DeepEqual(got, expected) {
+		a.Errorf("the history of %s %d\n got %s\nwant %s", entity, id, indent(got), indent(expected))
+	}
+}
+
+func parse(t testing.TB, text string) (value any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(text), &value); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, text)
+	}
+	return value
 }
 
 // Response is what the server answered, and what it was asked.
@@ -130,10 +169,8 @@ func (a *API) SendWith(header http.Header, method, path, body string) Response {
 // Want checks the status, and that the body holds the same JSON as body.
 func (r Response) Want(status int, body string) {
 	r.Helper()
-	var want, got any
-	if err := json.Unmarshal([]byte(body), &want); err != nil {
-		r.Fatalf("the test's own JSON is wrong: %v\n%s", err, body)
-	}
+	want := parse(r, body)
+	var got any
 	if err := json.Unmarshal([]byte(r.Body), &got); err != nil {
 		r.Errorf("%s = %d, not JSON: %s", r.Request, r.Status, r.Body)
 		return

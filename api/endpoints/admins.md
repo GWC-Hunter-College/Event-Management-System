@@ -93,6 +93,8 @@ Permanently removes what was deleted more than 30 days ago. **Proposed**; not in
 
 Nothing deleted less than 30 days ago is touched, so everything that can still be [restored](event-management.md#-post-autheventseventidrestore) survives: the purge and the restore use the same 30-day cutoff ([decision 9](../README.md#decisions)).
 
+The purge also has to clear the [edit history](../../database/README.md#33-edit-history) of what it removes, because the entries hold its text, and leave one `purged` entry for each. The queries below don't do that yet.
+
 **Status:** ⬜ Not built. The SQL exists ([query group 31](../../database/README.md#31-purge-job)); the order of the steps is in [Transactions](../../database/README.md#transactions).
 
 **Proposed contract** (Need: **Later**: there's no admin page yet).

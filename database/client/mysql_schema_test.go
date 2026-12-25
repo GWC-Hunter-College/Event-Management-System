@@ -29,8 +29,8 @@ func TestSchemaUpDownUp(t *testing.T) {
 	db := newEmptyDB(t, loadTime)
 	db.migrateUp()
 	first := db.schemaDump()
-	// 17 tables, 3 views and the topic rows.
-	equal(t, "objects created", len(first), 21)
+	// 18 tables, 3 views and the topic rows.
+	equal(t, "objects created", len(first), 22)
 	for name, statement := range first {
 		if statement == "" {
 			t.Errorf("no definition for %s", name)

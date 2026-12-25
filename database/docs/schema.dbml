@@ -72,6 +72,31 @@ Enum announcement_status {
   posted [note: 'Published. posted_at is set.']
 }
 
+// audit_log.entity_type.
+Enum audit_entity {
+  club
+  event
+  announcement
+}
+
+// audit_log.action. A change that also moves the status is named after that move.
+Enum audit_action {
+  created
+  updated
+  posted [note: 'Also when a cancelled event is posted again.']
+  cancelled
+  deleted
+  restored
+  purged
+}
+
+// audit_log.actor_role.
+Enum audit_actor_role {
+  owner
+  eboard
+  admin
+}
+
 // ---------------------------------------------------------------------------
 // Students and admins
 // ---------------------------------------------------------------------------
@@ -291,6 +316,32 @@ Table announcements_to_clubs {
 }
 
 // ---------------------------------------------------------------------------
+// Edit history
+// ---------------------------------------------------------------------------
+
+Table audit_log {
+  id bigint [pk, increment, not null]
+  entity_type audit_entity [not null]
+  entity_id int [not null, note: 'The club, event or announcement that changed. No foreign key, so the history outlives it.']
+  entity_label varchar(255) [not null, note: 'Its name or title at the time, for lists and for what was purged.']
+  action audit_action [not null]
+  fk_actor_id char(36) [null, note: 'The student who made the change. Set to NULL if that student is deleted.']
+  actor_role audit_actor_role [null, note: 'Their role at the time, because roles change.']
+  club_ids json [not null, note: 'The clubs whose e-board may read the row, as an array of ids: an event\'s owner club and co-hosts, before and after the change.']
+  old_values json [null, note: 'The fields that changed, by their API names, as they were. NULL when created, deleted, restored or purged.']
+  new_values json [null, note: 'The same fields as they became. NULL when deleted, restored or purged.']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (entity_type, entity_id, id) [name: 'idx_audit_log_entity']
+    `CAST(club_ids AS UNSIGNED ARRAY)` [name: 'idx_audit_log_club_ids', note: 'Multi-valued index, for MEMBER OF.']
+    fk_actor_id [name: 'idx_audit_log_actor']
+  }
+
+  Note: 'One row per change to a club, an event or an announcement, written in the same transaction as the change. Append-only.'
+}
+
+// ---------------------------------------------------------------------------
 // Table groups
 // ---------------------------------------------------------------------------
 
@@ -324,6 +375,10 @@ TableGroup images {
 TableGroup announcements {
   announcements
   announcements_to_clubs
+}
+
+TableGroup edit_history {
+  audit_log
 }
 
 // ---------------------------------------------------------------------------
@@ -361,3 +416,6 @@ Ref fk_event_images_image: event_images.fk_image_id > images.id
 Ref fk_announcements_author: announcements.fk_author_id > students.id [delete: set null]
 Ref fk_announcements_to_clubs_announcement: announcements_to_clubs.fk_announcement_id > announcements.id [delete: cascade]
 Ref fk_announcements_to_clubs_club: announcements_to_clubs.fk_club_id > clubs.id
+
+// Edit history
+Ref fk_audit_log_actor: audit_log.fk_actor_id > students.id [delete: set null]

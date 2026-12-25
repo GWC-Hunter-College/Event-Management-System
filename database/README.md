@@ -1,8 +1,8 @@
 # Database module
 
-The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 83 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). The new API server in [`api/`](../api/README.md#running-the-server) uses it, but isn't deployed yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/). The module has no migration runner.
+The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 85 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). The new API server in [`api/`](../api/README.md#running-the-server) uses it, but isn't deployed yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/). The module has no migration runner.
 
-This file is also the map of every query the API needs, as [32 query groups](#query-groups), each linked to its SQL and the endpoints it serves. The [directory layout](#directory-layout) lists every file, and [Transactions](#transactions) gives the order and boundary of every endpoint that runs more than one statement.
+This file is also the map of every query the API needs, as [33 query groups](#query-groups), each linked to its SQL and the endpoints it serves. The [directory layout](#directory-layout) lists every file, and [Transactions](#transactions) gives the order and boundary of every endpoint that runs more than one statement.
 
 ## Boundary
 
@@ -38,18 +38,18 @@ The historical `GWC Website Documentation.pdf` supplied entity and endpoint inte
 
 ## Query group summary
 
-There are **32 query groups**:
+There are **33 query groups**:
 
 | Status | Count |
 | --- | ---: |
 | ✅ SQL written and run | 30 |
-| 🟨 Partial | 1 |
+| 🟨 Partial | 2 |
 | ⬜ No SQL | 1 |
-| **Total** | **32** |
+| **Total** | **33** |
 
-The 🟨 group is [19](#19-add-a-specified-club-member) (adding a student other than the caller: the insert exists, no endpoint does it). The ⬜ group is [17](#17-my-e-board-clubs) (`GET /me/clubs/eboard`, frontend need "—": the frontend filters `GET /me/clubs`).
+The 🟨 groups are [19](#19-add-a-specified-club-member) (adding a student other than the caller: the insert exists, no endpoint does it) and [33](#33-edit-history) (every change is recorded, nothing reads the record yet). The ⬜ group is [17](#17-my-e-board-clubs) (`GET /me/clubs/eboard`, frontend need "—": the frontend filters `GET /me/clubs`).
 
-Groups 30 (club update) and 31 (admin purge) are new in Phase 4, and group 32 (announcements) after it. The future features still listed as not covered by the API (board, edit history, import and export) have no queries.
+Groups 30 (club update) and 31 (admin purge) are new in Phase 4. Group 32 (announcements) came after it, and group 33 (edit history) with the first endpoints that change events. The future features still listed as not covered by the API (board, import and export) have no queries.
 
 ## Baseline schema
 
@@ -64,13 +64,13 @@ Once a real database exists, changes go in new dated migrations after the baseli
 
 ### Diagram
 
-[`docs/schema.dbml`](docs/schema.dbml) is the diagram source: the baseline in [dbdiagram.io](https://dbdiagram.io)'s DBML, with every table, column, key, and foreign key (named, with its delete behavior), the three enums, and notes on each table and on the columns that need one. Paste the file into dbdiagram.io to draw it. DBML has no CHECK constraints or views, so the CHECKs are in column notes and the three views are described in the project note.
+[`docs/schema.dbml`](docs/schema.dbml) is the diagram source: the baseline in [dbdiagram.io](https://dbdiagram.io)'s DBML, with every table, column, key, and foreign key (named, with its delete behavior), the enums, and notes on each table and on the columns that need one. Paste the file into dbdiagram.io to draw it. DBML has no CHECK constraints or views, so the CHECKs are in column notes and the three views are described in the project note.
 
 **Update `schema.dbml` in the same change as every schema change**, so the diagram never drifts from the SQL.
 
 ![Legacy (November) database schema](assets/database-schema.png)
 
-[`assets/database-schema.png`](assets/database-schema.png), above, still shows the old November schema that legacy deploys, until it's replaced with an export of `schema.dbml`. The baseline adds `topics` and `club_tags`, the image columns, `club_members.role` in place of the two flags, the announcement tables, and the three views, and removes `archived`; see the table below.
+[`assets/database-schema.png`](assets/database-schema.png), above, still shows the old November schema that legacy deploys, until it's replaced with an export of `schema.dbml`. The baseline adds `topics` and `club_tags`, the image columns, `club_members.role` in place of the two flags, the announcement tables, `audit_log`, and the three views, and removes `archived`; see the table below.
 
 ### Tables and views
 
@@ -93,6 +93,7 @@ Once a real database exists, changes go in new dated migrations after the baseli
 | `event_images` | Gallery links, ordered by their own `created_at` | Gallery confirm and list, takedown. |
 | `announcements` | Club updates: title, body, `status` `draft` or `posted`, `posted_at` (set exactly when posted), `deleted_at` soft delete | Create, update, post, soft delete, restore (30 days), admin purge; read through `announcement_details`. |
 | `announcements_to_clubs` | Announcement-to-club links, at most one owner club per announcement | Create, associate replacement, club lists, announcement authorization. |
+| `audit_log` | Edit history: one row per change to a club, an event or an announcement, with who, when, and the fields before and after | Added by every such change, in its transaction. Nothing reads it yet. |
 | `event_details` (view) | One row per event that isn't soft-deleted, with flyer, description, photo count, owner club, and co-hosts | Every event read. |
 | `announcement_details` (view) | One row per announcement that isn't soft-deleted, with owner club and co-owning clubs | Every announcement read. |
 | `club_details` (view) | One row per club, with logo, `club_info`, tags, member count, and verified | Club list and detail. |
@@ -213,6 +214,9 @@ queries/
 │   │   ├── can_manage/IS_student_authorized_announcement.sql
 │   │   └── manages_owner_club/IS_student_announcement_owner_club_manager.sql
 │   └── admins/is_admin/IS_admin.sql
+├── audit/create/
+│   ├── SELECT_actor_role.sql
+│   └── INSERT_audit_entry.sql
 └── admins/
     ├── list/SELECT_admins.sql
     ├── get/SELECT_admin.sql
@@ -222,7 +226,7 @@ queries/
         └── DELETE_admin.sql
 ```
 
-Totals: 83 files: 8 legacy, 13 fixed, 62 new. Names follow the existing prefixes: `SELECT_`, `INSERT_`, `UPDATE_`, `DELETE_`, `UPSERT_`, `EXISTS_`, `IS_`. The soft deletes and the restore are `UPDATE_…` because the statement is an `UPDATE`; `DELETE_` is for the purge, link removals, leaving a club, and removing an admin.
+Totals: 85 files: 8 legacy, 13 fixed, 64 new. Names follow the existing prefixes: `SELECT_`, `INSERT_`, `UPDATE_`, `DELETE_`, `UPSERT_`, `EXISTS_`, `IS_`. The soft deletes and the restore are `UPDATE_…` because the statement is an `UPDATE`; `DELETE_` is for the purge, link removals, leaving a club, and removing an admin.
 
 Note the legacy parameter orders: `IS_student_authorized_event.sql` takes the event id first, while every other authorization query takes the student id first, and `INSERT_club_member.sql` takes the club id first.
 
@@ -291,6 +295,8 @@ Endpoints that run more than one statement. Each "in one transaction" workflow r
 | `DELETE /admins/{studentId}` | `SELECT_admins_for_update` → `DELETE_admin`; on 0 rows `IS_admin` (0 is `404`, 1 is `409`: the last admin) | One transaction, after the caller's admin check. Locking every admin row stops two admins removing each other at once. |
 | `POST /admins/purge` | `IS_admin` (`403`). **Transaction 1:** `UPDATE_images_of_purgeable_events` → `DELETE_purgeable_events` → `DELETE_purgeable_announcements`. **Then, in batches until one comes back empty:** `SELECT_purgeable_images` → for each row: `DELETE_purged_image` (commit) → delete the S3 object | Transaction 1 is atomic. Each image is its own step, and its row goes before its object, so a failed S3 delete leaves only a harmless orphan object. Every purge query hard-codes the 30 days that `UPDATE_event_restore` uses. |
 
+**Edit history.** Every endpoint that creates, edits, posts, cancels, deletes, or restores a club, an event, or an announcement also records it. The last two statements of its transaction are `SELECT_actor_role` → `INSERT_audit_entry`, which the table leaves out. If the entry can't be written, the change rolls back too, so the history has no gaps. This makes the single-statement deletes and restores two-step transactions. [Group 33](#33-edit-history) says what an entry holds.
+
 Reads with a follow-up check, not a transaction: `GET /events/{eventId}` is `SELECT_event` (`public_only` `TRUE`, no row is `404`) then `SELECT_event_images`. `GET /auth/events/{eventId}` is the can-manage-event check, then the same two with `public_only` `FALSE`. The gallery routes run `SELECT_event_status` first (public routes need `posted` or `cancelled`).
 
 **Where a SQL header names more callers than this table.** A few file headers list endpoints that the orders above don't need, because an earlier statement already settles the answer. The endpoint docs follow this table. The headers are to be corrected the next time those files change (this pass changed docs only):
@@ -331,7 +337,7 @@ The [`dbtest`](dbtest/) package makes the databases, for this module's tests and
 | `mysql_schema_test.go` | Up, down, up; the constraints. |
 | `mysql_seed_test.go` | The facts in the seed's header. The seed's rows by name. |
 | `mysql_queries_test.go` | One test for every query file, and the check that none is missing. |
-| `mysql_people_test.go`, `mysql_clubs_test.go`, `mysql_events_test.go`, `mysql_announcements_test.go`, `mysql_images_test.go` | Those tests, by resource. |
+| `mysql_people_test.go`, `mysql_clubs_test.go`, `mysql_events_test.go`, `mysql_announcements_test.go`, `mysql_images_test.go`, `mysql_audit_test.go` | Those tests, by resource. |
 | `mysql_transactions_test.go` | The flows in [Transactions](#transactions): committed, stopped after every write, and run two at a time. |
 
 **Adding a query:** add its test under its path in one of the resource files. Work out what it should return from the seed and the rules, not from its output.
@@ -385,7 +391,7 @@ Legacy access is implemented by [`query_client.go`](../infrastructure/legacy/uti
 - `Get`, `Select`, and `Exec` don't use context-aware database methods.
 - The unused `ChangeDatabase` helper concatenates `USE ` with a caller-supplied database name; the module doesn't include it.
 
-The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transactions. `WithTx(ctx, func(tx *client.Tx) error)` runs a function in one transaction: it commits when the function returns nil, and rolls back when it returns an error or panics. `Tx` has the same `Get`, `Select`, and `Exec`, and `Runner` is the interface both satisfy. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 83 query files and reads their complete bytes.
+The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transactions. `WithTx(ctx, func(tx *client.Tx) error)` runs a function in one transaction: it commits when the function returns nil, and rolls back when it returns an error or panics. `Tx` has the same `Get`, `Select`, and `Exec`, and `Runner` is the interface both satisfy. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 85 query files and reads their complete bytes.
 
 Client configuration the baseline needs ([T1](docs/schema-review.md#t1-store-start-and-end-in-utc)): `ParseTime = true`, `Loc = UTC`, and `Params["time_zone"] = "'+00:00'"`. The go-sql-driver default `clientFoundRows = false` is assumed: affected-row counts are *changed* rows, which the 0-row checks above rely on. The driver's default collation, `utf8mb4_general_ci`, works. A query that compares a column with a `CAST` parameter in a derived table has to name the tables' collation ([why](#fixed-defects)).
 
@@ -570,6 +576,18 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 **Files:** `clubs/announcements/*` (two), `announcements/*` (eleven), `authorization/announcements/*` (two), and `announcements/purge/` for group 31.
 **Notes:** Modelled on events: one row per announcement through the `announcement_details` view, the same soft delete and 30-day restore, owner and associate clubs, and the same role checks. The only transition is `draft → posted`, enforced in `UPDATE_announcement_status_posted.sql`, which also requires a body and sets `posted_at`. `INSERT_announcement.sql` sets `posted_at` when an announcement is created as posted. Posted lists are ordered by `posted_at`, newest first, using the `(status, posted_at)` index, and a CHECK keeps `posted_at` set exactly when `status` is `posted`. The GWC website reads the same public list.
 
+### 33. Edit history
+
+**Status:** 🟨 · **Endpoints:** every one that changes a club, an event, or an announcement, as the end of its [transaction](#transactions). None reads the history yet.
+**Files:** `audit/create/SELECT_actor_role.sql`, `INSERT_audit_entry.sql`.
+**Notes:**
+
+- One entry per request that changes something, and none when nothing changed. `old_values` and `new_values` hold only the fields that changed, by their API names. When a request changes fields and the status, the action is the status change (`posted` or `cancelled`) and the values carry every changed field.
+- Events record `title`, `location`, `rsvpLink`, `startDate`, `endDate`, `timezone`, `status`, `description`, `associates` (club ids), and `thumbnailId`. Clubs record `name`, `description`, `websiteUrl`, `tags`, and `thumbnailId`. A flyer or logo is recorded by its id, never as a file, so the history doesn't keep an old image alive.
+- `club_ids` is every club linked to the event before or after the change, so a removed co-host still sees the change that removed it.
+- An entry can hold draft text, so only the e-board and owners of its clubs, and admins, may ever be shown it.
+- Not written yet: the history endpoints' reads, and the purge's part. When [`POST /admins/purge`](../api/endpoints/admins.md#-post-adminspurge) is built, it has to delete the entries of what it purges, because they hold its text, and leave one `purged` entry in their place.
+
 ## SQL source accounting
 
 - **Embedded legacy SQL:** all 21 files under `utils/query_client/queries/` are in the module: 8 unchanged, 13 fixed (one of them moved). `infrastructure/legacy` itself is unchanged.
@@ -581,9 +599,9 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 | # | Item | Status | Detail |
 | ---: | --- | --- | --- |
 | 1 | Baseline schema, down file, and seed | ✅ | Applied, dropped, and rebuilt on local MySQL 8.0.46. |
-| 2 | Queries for every endpoint needed Now or Later | ✅ | 30 of 32 groups; see the [summary](#query-group-summary). |
+| 2 | Queries for every endpoint needed Now or Later | ✅ | 30 of 33 groups; see the [summary](#query-group-summary). |
 | 3 | Injected MySQL configuration instead of AWS-coupled connection creation | 🟨 | The independent client exists. The AWS Secrets Manager/RDS adapter and the caller cutover don't. |
-| 4 | Automated query tests against MySQL | ✅ | All 83 files, the schema, the seed, and the transactions, on every pull request. See [Running the tests](#running-the-tests). |
+| 4 | Automated query tests against MySQL | ✅ | All 85 files, the schema, the seed, and the transactions, on every pull request. See [Running the tests](#running-the-tests). |
 | 5 | Go models matching the baseline | ⬜ | See [Shared application query access](#shared-application-query-access). |
 | 6 | A migration runner | ⬜ | [Future work](docs/schema-review.md#future-work-a-migration-runner), for when a live database exists. |
 | 7 | The purge and restore endpoints | ⬜ | Only their SQL exists; the purge's S3 deletes need the storage adapter. |
@@ -610,7 +628,7 @@ Product and data decisions the code doesn't settle:
 - `database/migrations/migrations.go`: embeds the schema and seed files, for the tests. Nothing applies them to a real database.
 - `database/migrations/history/`: the older schema and seed files, never applied.
 - `database/models/`: the five legacy model files, unchanged.
-- `database/queries/`: the 83 query files, `queries.go` (the embed list and `Load`), and the tests.
+- `database/queries/`: the 85 query files, `queries.go` (the embed list and `Load`), and the tests.
 - `database/dbtest/`: test databases for this module's tests and the API's: the server from `EMS_TEST_MYSQL_DSN`, the `ems_test_` prefix, the frozen clock, and loading the schema and seed.
 - `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers, used by [`api/`](../api/LAYOUT.md). Its `mysql_*_test.go` files are the module's integration tests.
 

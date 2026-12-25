@@ -35,6 +35,12 @@ func (r runner) must(path string, args ...any) error {
 	return err
 }
 
+// record is the last write of every flow that changes a club or an event: its entry in the
+// edit history.
+func (r runner) record(entity string, id any, action string) error {
+	return r.do(NewQuery("audit/create/INSERT_audit_entry.sql", entity, id, "Its name", action, kelly, "owner", "[2]", nil, nil))
+}
+
 // TestWithTxOnMySQL covers what a mock can't: what other connections see. The flows below
 // all run through WithTx too.
 func TestWithTxOnMySQL(t *testing.T) {
@@ -204,7 +210,10 @@ func createClub(id *int64, owner, name string, topics ...string) step {
 		); err != nil {
 			return err
 		}
-		return tx.addTopics(*id, topics)
+		if err := tx.addTopics(*id, topics); err != nil {
+			return err
+		}
+		return tx.record("club", *id, "created")
 	}
 }
 
@@ -226,7 +235,7 @@ func TestCreateClub(t *testing.T) {
 	wantMySQLError(t, db.tx(createClub(&id, li, "Chess Club", "career", "chess")), errNoParent, "fk_club_tags_topic")
 	wantMySQLError(t, db.tx(createClub(&id, li, "Chess Club", "career", "arts", "sports", "community")), errCheck, "chk_club_tags_slot")
 	db.unchanged("refused clubs", before)
-	db.allOrNothing(5, createClub(&id, li, "Chess Club", "career", "arts"))
+	db.allOrNothing(6, createClub(&id, li, "Chess Club", "career", "arts"))
 
 	db.commit(createClub(&id, li, "Chess Club", "career", "arts"))
 	equal(t, "the club", db.club(int(id)), clubRow{
@@ -253,14 +262,17 @@ func TestUpdateClub(t *testing.T) {
 			); err != nil {
 				return err
 			}
-			return tx.addTopics(gwc, topics)
+			if err := tx.addTopics(gwc, topics); err != nil {
+				return err
+			}
+			return tx.record("club", gwc, "updated")
 		}
 	}
 	before := db.data()
 	wantMySQLError(t, db.tx(patch("GWC", "career", "nonsense")), errNoParent, "fk_club_tags_topic")
 	wantMySQLError(t, db.tx(patch("Art Club", "career")), errDuplicate, "uq_clubs_name")
 	db.unchanged("refused updates", before)
-	db.allOrNothing(5, patch("GWC", "career", "technology"))
+	db.allOrNothing(6, patch("GWC", "career", "technology"))
 
 	db.commit(patch("GWC", "career", "technology"))
 	want := gwcRow()
@@ -271,32 +283,32 @@ func TestUpdateClub(t *testing.T) {
 func TestCreateEvent(t *testing.T) {
 	t.Parallel()
 	db := newDB(t)
-	ctx := context.Background()
-	// The client's own helper gives each later statement the new event's id.
-	create := func(coHosts ...int) (int64, error) {
-		batch := []Query{
-			NewQuery("events/create/INSERT_event.sql", kelly, "Study Hall", "Room 1", nil, "draft", day(3, 18, 0), day(3, 19, 0), "America/New_York"),
-			NewQuery("events/create/INSERT_event_description.sql", "Bring a book."),
-			NewQuery("events/create/INSERT_event_club_link.sql", gwc, true),
+	var id int64
+	create := func(coHosts ...int) step {
+		return func(tx runner) (err error) {
+			if _, id, err = tx.exec(NewQuery("events/create/INSERT_event.sql", kelly, "Study Hall", "Room 1", nil, "draft", day(3, 18, 0), day(3, 19, 0), "America/New_York")); err != nil {
+				return err
+			}
+			if err := tx.do(
+				NewQuery("events/create/INSERT_event_description.sql", id, "Bring a book."),
+				NewQuery("events/create/INSERT_event_club_link.sql", id, gwc, true),
+			); err != nil {
+				return err
+			}
+			for _, club := range coHosts {
+				if err := tx.do(NewQuery("events/create/INSERT_event_club_link.sql", id, club, false)); err != nil {
+					return err
+				}
+			}
+			return tx.record("event", id, "created")
 		}
-		for _, club := range coHosts {
-			batch = append(batch, NewQuery("events/create/INSERT_event_club_link.sql", club, false))
-		}
-		needID := make([]bool, len(batch)-1)
-		for i := range needID {
-			needID[i] = true
-		}
-		return db.client.ExecInsertQuery(ctx, batch, needID)
 	}
 	before := db.data()
-	_, err := create(hunterCS, noClub)
-	wantMySQLError(t, err, errNoParent, "fk_events_to_clubs_club")
+	wantMySQLError(t, db.tx(create(hunterCS, noClub)), errNoParent, "fk_events_to_clubs_club")
 	db.unchanged("an unknown co-host", before)
+	db.allOrNothing(6, create(hunterCS, math))
 
-	id, err := create(hunterCS, math)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db.commit(create(hunterCS, math))
 	equal(t, "the event", db.event(int(id)), eventRow{
 		ID: int(id), AuthorID: ptr(kelly), Title: "Study Hall", Location: ptr("Room 1"), Status: "draft",
 		StartDate: day(3, 18, 0), EndDate: day(3, 19, 0), Timezone: "America/New_York", CreatedAt: loadTime, UpdatedAt: loadTime,
@@ -343,10 +355,14 @@ func patchEvent(id int, patch eventPatch) step {
 				}
 			}
 		}
+		action := "updated"
 		if patch.status != "" && patch.status != event.Status {
-			return tx.must("events/update/UPDATE_event_status_"+patch.status+".sql", id)
+			action = patch.status
+			if err := tx.must("events/update/UPDATE_event_status_"+patch.status+".sql", id); err != nil {
+				return err
+			}
 		}
-		return nil
+		return tx.record("event", id, action)
 	}
 }
 
@@ -370,7 +386,7 @@ func TestUpdateEvent(t *testing.T) {
 	}
 	wantMySQLError(t, db.tx(patchEvent(hackathon, eventPatch{title: ptr("x"), associates: []int{art, noClub}})), errNoParent, "fk_events_to_clubs_club")
 	db.unchanged("an unknown co-host", before)
-	db.allOrNothing(6, patchEvent(speakers, full))
+	db.allOrNothing(7, patchEvent(speakers, full))
 
 	want := db.event(speakers)
 	db.commit(patchEvent(speakers, full))
@@ -395,7 +411,7 @@ func TestUpdateEventInTurn(t *testing.T) {
 	db := newDB(t)
 	var seen eventForUpdate
 	first, second := db.inTurn(NewQuery("events/update/SELECT_event_for_update.sql", hackathon),
-		patchEvent(hackathon, eventPatch{title: ptr("Hackathon"), description: ptr("New.")}),
+		patchEvent(hackathon, eventPatch{title: ptr("Hackathon"), description: ptr("New."), associates: []int{math}}),
 		func(tx runner) error {
 			if err := tx.get(&seen, NewQuery("events/update/SELECT_event_for_update.sql", hackathon)); err != nil {
 				return err
@@ -406,7 +422,9 @@ func TestUpdateEventInTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, "what the second update merged into", []*string{&seen.Title, seen.Description}, []*string{ptr("Hackathon"), ptr("New.")})
+	equal(t, "the co-hosts it saw", seen.Associates, clubIDs{math})
 	want := hackathonRow()
+	want.Associates = associates{{math, "Math Club", nil}}
 	want.Title, want.Description, want.Location, want.UpdatedAt = "Hackathon", ptr("New."), ptr("Gym"), loadTime
 	equal(t, "both updates", db.event(hackathon), want)
 }
@@ -467,10 +485,15 @@ func (r replacement) with(image, objectKey string) step {
 		if err := tx.must(r.point, image, r.target); err != nil {
 			return err
 		}
-		if old == nil {
-			return nil
+		if old != nil {
+			if err := tx.do(NewQuery("images/release/UPDATE_image_soft_delete_if_unused.sql", *old)); err != nil {
+				return err
+			}
 		}
-		return tx.do(NewQuery("images/release/UPDATE_image_soft_delete_if_unused.sql", *old))
+		if r.purpose == "event-thumbnail" {
+			return tx.record("event", r.target, "updated")
+		}
+		return tx.record("club", r.target, "updated")
 	}
 }
 
@@ -508,7 +531,7 @@ func TestReplaceFlyerAndLogo(t *testing.T) {
 			before := db.data()
 			wantMySQLError(t, db.tx(test.replace.with(newImage, objectKeys[csLogo])), errDuplicate, "uq_images_object_key")
 			db.unchanged("a file stored already", before)
-			db.allOrNothing(3, test.replace.with(newImage, "new.png"))
+			db.allOrNothing(4, test.replace.with(newImage, "new.png"))
 
 			uses := db.uses(test.old)
 			db.commit(test.replace.with(newImage, "new.png"))

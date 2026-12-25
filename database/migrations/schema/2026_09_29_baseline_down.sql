@@ -9,6 +9,8 @@ DROP VIEW IF EXISTS `club_details`;
 
 DROP VIEW IF EXISTS `event_details`;
 
+DROP TABLE IF EXISTS `audit_log`;
+
 DROP TABLE IF EXISTS `announcements_to_clubs`;
 
 DROP TABLE IF EXISTS `announcements`;

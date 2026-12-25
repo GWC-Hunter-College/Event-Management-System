@@ -22,9 +22,6 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"github.com/jmoiron/sqlx"
-
-	"github.com/GWC-Hunter-College/Event-Management-System/database/queries"
 )
 
 const (
@@ -201,23 +198,8 @@ func (db *testDB) at(now time.Time) *testDB {
 	if !now.IsZero() {
 		moved.config.Params["timestamp"] = fmt.Sprint(now.Unix())
 	}
-	c := connect(db.T, moved.config)
-	moved.client = c
-	moved.runner = runner{
-		ran: db.ran,
-		exec: func(query Query) (int64, int64, error) {
-			db.ran.add(query.Filepath)
-			return counts(c.Exec(context.Background(), query))
-		},
-		get: func(dest any, query Query) error {
-			db.ran.add(query.Filepath)
-			return c.Get(context.Background(), dest, query)
-		},
-		choose: func(dest any, query Query) error {
-			db.ran.add(query.Filepath)
-			return c.Select(context.Background(), dest, query)
-		},
-	}
+	moved.client = connect(db.T, moved.config)
+	moved.runner = moved.runs(context.Background(), moved.client)
 	return &moved
 }
 
@@ -225,27 +207,26 @@ func (db *testDB) at(now time.Time) *testDB {
 // commits when run returns nil, and rolls back otherwise.
 func (db *testDB) tx(run func(tx runner) error) error {
 	ctx := context.Background()
-	return db.client.withTx(ctx, func(tx *sqlx.Tx) error {
-		read := func(scan func(context.Context, any, string, ...any) error) func(any, Query) error {
-			return func(dest any, query Query) error {
-				db.ran.add(query.Filepath)
-				statement, err := queries.Load(query.Filepath)
-				if err != nil {
-					return err
-				}
-				return scan(ctx, dest, statement, query.Args...)
-			}
-		}
-		return run(runner{
-			ran: db.ran,
-			exec: func(query Query) (int64, int64, error) {
-				db.ran.add(query.Filepath)
-				return counts(exec(ctx, tx, query))
-			},
-			get:    read(tx.GetContext),
-			choose: read(tx.SelectContext),
-		})
-	})
+	return db.client.WithTx(ctx, func(tx *Tx) error { return run(db.runs(ctx, tx)) })
+}
+
+// runs records which query files conn runs.
+func (db *testDB) runs(ctx context.Context, conn Runner) runner {
+	return runner{
+		ran: db.ran,
+		exec: func(query Query) (int64, int64, error) {
+			db.ran.add(query.Filepath)
+			return counts(conn.Exec(ctx, query))
+		},
+		get: func(dest any, query Query) error {
+			db.ran.add(query.Filepath)
+			return conn.Get(ctx, dest, query)
+		},
+		choose: func(dest any, query Query) error {
+			db.ran.add(query.Filepath)
+			return conn.Select(ctx, dest, query)
+		},
+	}
 }
 
 func counts(result interface {

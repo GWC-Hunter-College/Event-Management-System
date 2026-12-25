@@ -266,7 +266,7 @@ The integration tests ([Running the tests](#running-the-tests)) found these, in 
 
 ## Transactions
 
-Endpoints that run more than one statement. Each "in one transaction" workflow runs its statements in this order. The client's exported helpers cover only some of them ([open question](#open-questions)). Every endpoint's section in [`api/endpoints/`](../api/endpoints/) has a **Queries** line that links the same files in the same order, with the authorization checks, and covers the single-statement endpoints too; the [endpoint index](../api/README.md#endpoints) counts them.
+Endpoints that run more than one statement. Each "in one transaction" workflow runs its statements in this order. The client's `WithTx` runs any of them, including the ones that read a row and then decide ([how](#shared-application-query-access)). Every endpoint's section in [`api/endpoints/`](../api/endpoints/) has a **Queries** line that links the same files in the same order, with the authorization checks, and covers the single-statement endpoints too; the [endpoint index](../api/README.md#endpoints) counts them.
 
 | Endpoint | Order | Boundary |
 | --- | --- | --- |
@@ -384,7 +384,7 @@ Legacy access is implemented by [`query_client.go`](../infrastructure/legacy/uti
 - `Get`, `Select`, and `Exec` don't use context-aware database methods.
 - The unused `ChangeDatabase` helper concatenates `USE ` with a caller-supplied database name; the module doesn't include it.
 
-The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transaction operations. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 83 query files and reads their complete bytes.
+The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transactions. `WithTx(ctx, func(tx *client.Tx) error)` runs a function in one transaction: it commits when the function returns nil, and rolls back when it returns an error or panics. `Tx` has the same `Get`, `Select`, and `Exec`, and `Runner` is the interface both satisfy. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 83 query files and reads their complete bytes.
 
 Client configuration the baseline needs ([T1](docs/schema-review.md#t1-store-start-and-end-in-utc)): `ParseTime = true`, `Loc = UTC`, and `Params["time_zone"] = "'+00:00'"`. The go-sql-driver default `clientFoundRows = false` is assumed: affected-row counts are *changed* rows, which the 0-row checks above rely on. The driver's default collation, `utf8mb4_general_ci`, works. A query that compares a column with a `CAST` parameter in a derived table has to name the tables' collation ([why](#fixed-defects)).
 
@@ -593,7 +593,6 @@ Product and data decisions the code doesn't settle:
 - Whether an event's author or an admin gets management rights beyond the linked clubs' e-board and owners. (An admin can already restore an event and take down an image.)
 - What "their clubs" means in `GET /admins`.
 - Whether unused `student_info` and `event_tags` are requirements or unserved schema. Nothing proposes deleting them.
-- How the API runs a transaction that reads and then decides, such as `PATCH /auth/events/{eventId}`. The client exports only `ExecMulti` and `ExecInsertQuery`, which run a fixed list of writes. `POST /clubs` doesn't fit either, because `INSERT_club_owner.sql` takes the new club's id second. The tests use the client's unexported `withTx`.
 - Whether to keep [`SELECT_announcement_status.sql`](queries/announcements/read/SELECT_announcement_status.sql), which no endpoint runs ([why](#transactions)), or remove it and its embed entry with the next SQL change.
 
 ## Files

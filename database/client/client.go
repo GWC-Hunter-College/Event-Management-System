@@ -50,27 +50,94 @@ func NewQuery(filepath string, args ...any) Query {
 	return Query{Filepath: filepath, Args: args}
 }
 
+// Runner runs queries. A *Client runs each one on its own, and a *Tx runs them all in
+// one transaction, so code that takes a Runner works in both.
+type Runner interface {
+	// Get scans the first row into dest, returning sql.ErrNoRows if none is found.
+	Get(ctx context.Context, dest any, query Query) error
+	// Select scans all returned rows into the slice pointed to by dest.
+	Select(ctx context.Context, dest any, query Query) error
+	// Exec executes one statement and returns its affected rows and insert ID.
+	Exec(ctx context.Context, query Query) (sql.Result, error)
+}
+
+var (
+	_ Runner = (*Client)(nil)
+	_ Runner = (*Tx)(nil)
+)
+
 // Get scans the first row into dest, returning sql.ErrNoRows if none is found.
 func (c *Client) Get(ctx context.Context, dest any, query Query) error {
-	statement, err := queries.Load(query.Filepath)
-	if err != nil {
-		return err
-	}
-	return c.conn.GetContext(ctx, dest, statement, query.Args...)
+	return get(ctx, c.conn, dest, query)
 }
 
 // Select scans all returned rows into the slice pointed to by dest.
 func (c *Client) Select(ctx context.Context, dest any, query Query) error {
-	statement, err := queries.Load(query.Filepath)
-	if err != nil {
-		return err
-	}
-	return c.conn.SelectContext(ctx, dest, statement, query.Args...)
+	return choose(ctx, c.conn, dest, query)
 }
 
 // Exec executes one statement and returns its affected rows and insert ID.
 func (c *Client) Exec(ctx context.Context, query Query) (sql.Result, error) {
 	return exec(ctx, c.conn, query)
+}
+
+// Tx runs queries inside the transaction that WithTx opened. It's only valid until
+// the function given to WithTx returns.
+type Tx struct {
+	conn *sqlx.Tx
+}
+
+// Get is Client.Get inside the transaction.
+func (t *Tx) Get(ctx context.Context, dest any, query Query) error {
+	return get(ctx, t.conn, dest, query)
+}
+
+// Select is Client.Select inside the transaction.
+func (t *Tx) Select(ctx context.Context, dest any, query Query) error {
+	return choose(ctx, t.conn, dest, query)
+}
+
+// Exec is Client.Exec inside the transaction.
+func (t *Tx) Exec(ctx context.Context, query Query) (sql.Result, error) {
+	return exec(ctx, t.conn, query)
+}
+
+// WithTx runs a function in one transaction, so it can read a row, decide, and then
+// write. It commits when run returns nil. When run returns an error or panics, it rolls
+// back everything run did, and returns that error or carries on panicking.
+//
+// To hold a row still between the read and the write, read it with FOR UPDATE.
+func (c *Client) WithTx(ctx context.Context, run func(tx *Tx) error) (err error) {
+	tx, err := c.conn.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	// Also rolls back if run panics. After Commit, database/sql returns ErrTxDone.
+	defer func() {
+		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			err = errors.Join(err, fmt.Errorf("rollback: %w", rollbackErr))
+		}
+	}()
+	if err = run(&Tx{conn: tx}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func get(ctx context.Context, conn sqlx.QueryerContext, dest any, query Query) error {
+	statement, err := queries.Load(query.Filepath)
+	if err != nil {
+		return err
+	}
+	return sqlx.GetContext(ctx, conn, dest, statement, query.Args...)
+}
+
+func choose(ctx context.Context, conn sqlx.QueryerContext, dest any, query Query) error {
+	statement, err := queries.Load(query.Filepath)
+	if err != nil {
+		return err
+	}
+	return sqlx.SelectContext(ctx, conn, dest, statement, query.Args...)
 }
 
 func exec(ctx context.Context, conn sqlx.ExecerContext, query Query) (sql.Result, error) {
@@ -85,9 +152,9 @@ func exec(ctx context.Context, conn sqlx.ExecerContext, query Query) (sql.Result
 // returned only after a successful commit; any failure is returned to the caller.
 func (c *Client) ExecMulti(ctx context.Context, queries []Query) ([]sql.Result, error) {
 	var results []sql.Result
-	err := c.withTx(ctx, func(tx *sqlx.Tx) error {
+	err := c.WithTx(ctx, func(tx *Tx) error {
 		for _, query := range queries {
-			result, err := exec(ctx, tx, query)
+			result, err := tx.Exec(ctx, query)
 			if err != nil {
 				return err
 			}
@@ -112,8 +179,8 @@ func (c *Client) ExecInsertQuery(ctx context.Context, queries []Query, needID []
 		return 0, errors.New("needID must have one entry for each query after the first")
 	}
 	var insertID int64
-	err := c.withTx(ctx, func(tx *sqlx.Tx) error {
-		result, err := exec(ctx, tx, queries[0])
+	err := c.WithTx(ctx, func(tx *Tx) error {
+		result, err := tx.Exec(ctx, queries[0])
 		if err != nil {
 			return err
 		}
@@ -125,7 +192,7 @@ func (c *Client) ExecInsertQuery(ctx context.Context, queries []Query, needID []
 			if needID[i] {
 				query.Args = append([]any{insertID}, query.Args...)
 			}
-			if _, err := exec(ctx, tx, query); err != nil {
+			if _, err := tx.Exec(ctx, query); err != nil {
 				return err
 			}
 		}
@@ -135,21 +202,4 @@ func (c *Client) ExecInsertQuery(ctx context.Context, queries []Query, needID []
 		return 0, err
 	}
 	return insertID, nil
-}
-
-func (c *Client) withTx(ctx context.Context, run func(*sqlx.Tx) error) (err error) {
-	tx, err := c.conn.BeginTxx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	// Also rolls back if run panics. After Commit, database/sql returns ErrTxDone.
-	defer func() {
-		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
-			err = errors.Join(err, fmt.Errorf("rollback: %w", rollbackErr))
-		}
-	}()
-	if err = run(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
 }

@@ -201,7 +201,7 @@ CREATE TABLE `event_images` (
 -- draft or posted, and draft -> posted is the only transition. They follow the event
 -- rules for deleted_at: soft delete, 30-day restore, then an admin's purge.
 -- body may be empty on a draft, and posting requires one. posted_at is set when the
--- announcement is posted and orders the posted lists; the CHECK keeps it set exactly
+-- announcement is posted and orders the posted lists. The CHECK keeps it set exactly
 -- when status is posted.
 -- Room to grow the way events did: a flyer is a nullable fk_thumbnail_id to images,
 -- a gallery is an announcement_images link table, and tags are announcement_tags,

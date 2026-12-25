@@ -1,5 +1,5 @@
-// Package notifications serves the signed-in student's notifications. The contracts are in
-// api/endpoints/notifications.md.
+// Package notifications serves the signed-in student's notifications, and sends them. The
+// contracts are in api/endpoints/notifications.md.
 package notifications
 
 import (

@@ -30,7 +30,8 @@ api/
     ├── images/          uploading club logos and event flyers
     ├── me/              the endpoints about the signed-in student
     ├── memberships/     joining and leaving a club
-    ├── notifications/   the student's notifications: the list, the badge, marking read
+    ├── notifications/   the student's notifications: the list, the badge, marking read, and
+    │                    sending them
     └── apitest/         what the tests share: the whole server on a seeded database,
                          with stand-ins for Cognito and S3
 ```
@@ -49,6 +50,7 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | --- | --- | --- | --- |
 | [🔵 Cognito student sync](endpoints/internal.md#-cognito-student-sync-trigger) | The trigger itself stays outside this module. The first signed-in request does the same job, in [`internal/auth/auth.go`](internal/auth/auth.go). | `database/queries/students/ensure/` | Yes, after extracting Cognito event parsing and the AWS credential/connection adapter. |
 | [🔵 Image metadata write (PDF `POST /images`)](endpoints/internal.md#-image-metadata-write-pdf-post-images) | [`internal/images/images.go`](internal/images/images.go), shared by each confirm. | The shared image insert, inside the route-appropriate confirm transaction. | Built. |
+| [🔵 Notification sender](endpoints/internal.md#-notification-sender) | [`internal/notifications/send.go`](internal/notifications/send.go), for every change that people are told about. | `database/queries/notifications/create/`, inside the transaction that makes the change. | Built. |
 
 ### Me
 
@@ -175,7 +177,7 @@ The pieces depend on each other in this order. Each step needs the ones before i
 3. **Built.** The `/me` reads, and joining and leaving a club.
 4. **Built.** The role checks, then creating and updating events.
 5. **Built.** Creating clubs, and uploading logos and flyers.
-6. **Built.** Reading notifications, and marking them read.
+6. **Built.** Sending notifications, reading them, and marking them read.
 7. The other planned (⬜) routes, each when a screen needs it.
 8. Switching the frontends from the Lambda handlers to this server. `infrastructure/legacy/` stays the working reference until that switch is reviewed.
 

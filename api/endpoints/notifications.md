@@ -6,7 +6,7 @@ Every route here is Proposed: none is in the planning PDF, and the legacy backen
 
 **How they work:**
 
-- **Each student has a row of their own** for everything they're told. The change that they hear about writes the rows, in its own transaction. No route creates one.
+- **Each student has a row of their own** for everything they're told. The change that they hear about writes the rows, in its own transaction, through the [sender](internal.md#-notification-sender). No route creates one.
 - **A row holds no text.** It points at what it's about, and the API writes the text when the list is read. So a title that's edited later is right in old notifications too.
 - **One about something that's been deleted isn't in the list or the count.** If that's restored, its notifications come back, read or unread as they were.
 - **Every route works only on the caller's own.** Someone else's notification gets the same `404` as one that doesn't exist.

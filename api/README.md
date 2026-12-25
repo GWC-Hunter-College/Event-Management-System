@@ -212,12 +212,13 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No deployed handler calls it. | 🟨 | [Built](internal/events/events.go) | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
 | 🔵 | function | Admin check | Is the caller an admin? | ⬜ | | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
 | 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | [Built](internal/images/images.go) | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
+| 🔵 | function | Notification sender | Tells students about a change, in the transaction that makes it. | ⬜ | [Built](internal/notifications/send.go) | Later | 1 | [internal.md](endpoints/internal.md#-notification-sender) |
 | **Operational** | | | | | | | | |
 | 🟢 | GET | `/health` | Liveness check; returns a fixed greeting. | ✅ | [Built](internal/server/routes.go) | — | 0 | [operational.md](endpoints/operational.md#-get-health) |
 | 🟢 | GET | `/database/test` | Database connectivity check. Dormant: neither API registers it. | 🟨 | | — | 0 | [operational.md](endpoints/operational.md#-get-databasetest) |
 
 
-**Totals:** 55 HTTP endpoints and 6 internal functions. `gateway/routes` registers 19 of the endpoints: 18 are deployed on both the dev and prod APIs (12 🟢 and 6 🔴; 14 ✅ and 4 🟨), and `GET /database/test` is dormant. The other 36 endpoints are planned: 21 from the PDF, 1 proposed from the frontend, 2 from the [decisions](#decisions) (restore and purge), 8 for [announcements](endpoints/announcements.md), for the club page's Announcements tab, and 4 for [notifications](endpoints/notifications.md). By frontend need: 22 endpoints and functions are **Now**, 34 are **Later**, and 5 are **—**.
+**Totals:** 55 HTTP endpoints and 7 internal functions. `gateway/routes` registers 19 of the endpoints: 18 are deployed on both the dev and prod APIs (12 🟢 and 6 🔴; 14 ✅ and 4 🟨), and `GET /database/test` is dormant. The other 36 endpoints are planned: 21 from the PDF, 1 proposed from the frontend, 2 from the [decisions](#decisions) (restore and purge), 8 for [announcements](endpoints/announcements.md), for the club page's Announcements tab, and 4 for [notifications](endpoints/notifications.md). By frontend need: 22 endpoints and functions are **Now**, 35 are **Later**, and 5 are **—**.
 
 **Preflight routes:** `POST /clubs/{clubId}/events/{eventId}/thumbnails`, `.../images`, and `.../images/confirm` also register `OPTIONS` against the same Lambda for CORS preflight. Those aren't separate endpoints.
 

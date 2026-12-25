@@ -36,7 +36,17 @@ This is the PDF's flow (pp. 25–26), with what the code does at each step.
 
 **What works end to end today:** only event gallery images can be uploaded and confirmed, and confirmation only works on a cold Lambda. Club logos and event thumbnails can be uploaded to S3, but nothing attaches them to the club or event, because their confirm routes don't exist.
 
-**Other rules:** the bucket blocks public access and enforces TLS. Object keys use a fresh UUID plus the file extension; the rest of the filename is dropped. MIME types, extensions, and file sizes aren't restricted. The PDF's generic internal `POST /images` metadata write isn't built; see [internal.md](internal.md#-image-metadata-write-pdf-post-images).
+**In the new server**, the three steps are the same. Only a manager can take steps 1 and 3: the e-board and owners of the club, or of any of the event's clubs. What's different:
+
+- **Paths.** They're the ones above, but a flyer's link comes from [`POST /auth/events/{eventId}/thumbnails`](event-management.md#-post-autheventseventidthumbnails), and gallery images aren't built yet. A logo's link comes with `imageId` and `objectKey`, like a flyer's.
+- **Types.** A file can be `image/png`, `image/jpeg`, `image/gif`, or `image/webp`, and anything else is a `400`. SVG isn't allowed, because an SVG file can hold scripts.
+- **Names.** The key's ending comes from the type, not from the filename: `.png`, `.jpg`, `.gif`, or `.webp`.
+- **The confirm checks the file.** Its key has to be the one that this `imageId` and type get in that club's or event's folder, and S3 has to have it. Otherwise it's a `400` on `objectKey`.
+- **Replacing.** The new file takes the old one's place, and the old one is soft-deleted unless something else still uses it. The change is added to the [edit history](../../database/README.md#33-edit-history).
+- **Twice.** Confirming the same upload again gives the same answer and changes nothing, its alt text included. After another file has replaced it, it's a `409`, and the file has to be uploaded again.
+- **Not limited.** A file can be any size, and one that's never confirmed stays in the bucket ([open question](../README.md#open-questions)).
+
+**Other rules in the deployed API:** the bucket blocks public access and enforces TLS. Object keys use a fresh UUID plus the file extension; the rest of the filename is dropped. MIME types, extensions, and file sizes aren't restricted. The PDF's generic internal `POST /images` metadata write isn't built; see [internal.md](internal.md#-image-metadata-write-pdf-post-images).
 
 **Errors shared by the three signing routes:**
 
@@ -94,6 +104,8 @@ Both fields are required and non-empty.
   }
   ```
 
+**In the new server:** built, `SignLogo` in [`internal/images/logo.go`](../internal/images/logo.go), to the proposal, with the [rules for every upload](#how-image-uploads-work).
+
 **Queries** (2): 1. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, `404`) → 2. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, `403`) → then the S3 presign (no query). The deployed route runs none (S3 only); the proposed contract adds these checks.
 
 **Code:** route [`club_image_routes.go`](../../infrastructure/legacy/gateway/routes/club_image_routes.go) · handler [`clubs/thumbnails/post/post.go`](../../infrastructure/legacy/lambda/api/clubs/thumbnails/post/post.go)
@@ -119,7 +131,9 @@ Saves an uploaded club logo: records the image metadata and points `clubs.fk_log
 - **Response `200`:** `{ "message": "Logo saved", "clubId": 7, "thumbnailUrl": "<readable-logo-url>" }`, so the page can show the logo without re-reading the club.
 - **Errors:** `400` bad body, key outside the club's prefix, or missing object; `401`; `403`; `404` unknown club; `500`.
 
-**Queries** (5; steps 2–5 in one transaction): 1. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, `403`) → the S3 existence check (no query) → 2. [`clubs/thumbnails/confirm/SELECT_club_logo_for_update.sql`](../../database/queries/clubs/thumbnails/confirm/SELECT_club_logo_for_update.sql) (read, locks the club; no row is `404`) → 3. [`images/create/INSERT_image.sql`](../../database/queries/images/create/INSERT_image.sql) (write, `club-thumbnail`) → 4. [`clubs/thumbnails/confirm/UPDATE_club_logo.sql`](../../database/queries/clubs/thumbnails/confirm/UPDATE_club_logo.sql) (write) → 5. [`images/release/UPDATE_image_soft_delete_if_unused.sql`](../../database/queries/images/release/UPDATE_image_soft_delete_if_unused.sql) (write, the old logo, if there was one)
+**In the new server:** built, `ConfirmLogo` in [`internal/images/logo.go`](../internal/images/logo.go), to the proposal, with the [rules for every upload](#how-image-uploads-work). It stores an optional `altText` too, as the flyer's confirm does, though no screen shows a logo's yet.
+
+**Queries** (8; steps 3–8 in one transaction): 1. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, `404`) → 2. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, `403`) → the S3 existence check (no query) → 3. [`clubs/thumbnails/confirm/SELECT_club_logo_for_update.sql`](../../database/queries/clubs/thumbnails/confirm/SELECT_club_logo_for_update.sql) (read, locks the club) → 4. [`images/create/INSERT_image.sql`](../../database/queries/images/create/INSERT_image.sql) (write, `club-thumbnail`; saved before is `409`) → 5. [`clubs/thumbnails/confirm/UPDATE_club_logo.sql`](../../database/queries/clubs/thumbnails/confirm/UPDATE_club_logo.sql) (write) → 6. [`images/release/UPDATE_image_soft_delete_if_unused.sql`](../../database/queries/images/release/UPDATE_image_soft_delete_if_unused.sql) (write, the old logo, if there was one) → 7. [`audit/create/SELECT_actor_role.sql`](../../database/queries/audit/create/SELECT_actor_role.sql) (read, the caller's role, for the history) → 8. [`audit/create/INSERT_audit_entry.sql`](../../database/queries/audit/create/INSERT_audit_entry.sql) (write, the [edit history](../../database/README.md#33-edit-history))
 
 **Plan:** PDF upload guide, p. 25 · [query group 27](../../database/README.md#27-club-and-event-thumbnail-metadata-assignment)
 
@@ -153,6 +167,8 @@ Returns a presigned S3 PUT URL for an event thumbnail. Its protected version in 
 
 **Proposed changes** (Need: **Now**; screen: New event form flyer dropzone): add the Cognito authorizer and the event role check, or replace this route with [`POST /auth/events/{eventId}/thumbnails`](event-management.md#-post-autheventseventidthumbnails). Request and response stay as they are.
 
+**In the new server:** not built. [`POST /auth/events/{eventId}/thumbnails`](event-management.md#-post-autheventseventidthumbnails) is its one signer for flyers.
+
 **Queries** (2): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 2. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → then the S3 presign (no query). The deployed route runs none (S3 only); the proposed contract adds these checks.
 
 **Code:** route [`event_image_routes.go`](../../infrastructure/legacy/gateway/routes/event_image_routes.go) (`POST` and `OPTIONS`) · handler [`clubs/events/thumbnails/post/post.go`](../../infrastructure/legacy/lambda/api/clubs/events/thumbnails/post/post.go)
@@ -177,7 +193,9 @@ Saves an uploaded event thumbnail by pointing `events.fk_thumbnail_id` at it (st
 - **Errors:** `400`, `401`, `403`, `404` unknown event, `500`.
 - **Writes:** the `images` row (with `altText` in its new alt-text column, [decision 4](../README.md#decisions); see [schema needs](../coverage.md#schema-needs)) and `events.fk_thumbnail_id`, in one transaction. Confirming a new flyer is also how its alt text changes.
 
-**Queries** (5; steps 2–5 in one transaction): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → the S3 existence check (no query) → 2. [`events/update/SELECT_event_for_update.sql`](../../database/queries/events/update/SELECT_event_for_update.sql) (read, locks the event; no row is `404`) → 3. [`images/create/INSERT_image.sql`](../../database/queries/images/create/INSERT_image.sql) (write, `event-thumbnail`, the owner club, the caller, `altText`) → 4. [`events/thumbnails/confirm/UPDATE_event_thumbnail.sql`](../../database/queries/events/thumbnails/confirm/UPDATE_event_thumbnail.sql) (write) → 5. [`images/release/UPDATE_image_soft_delete_if_unused.sql`](../../database/queries/images/release/UPDATE_image_soft_delete_if_unused.sql) (write, the old flyer, if there was one)
+**In the new server:** built, `ConfirmFlyer` in [`internal/images/flyer.go`](../internal/images/flyer.go), to the proposal, with the [rules for every upload](#how-image-uploads-work). `clubId` can be the event's owner or any of its co-hosts, and any other club is a `404`. Whichever it is, the file belongs to the owner.
+
+**Queries** (8; steps 3–8 in one transaction): 1. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → 2. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → the S3 existence check (no query) → 3. [`events/update/SELECT_event_for_update.sql`](../../database/queries/events/update/SELECT_event_for_update.sql) (read, locks the event; `404` when `clubId` isn't one of its clubs) → 4. [`images/create/INSERT_image.sql`](../../database/queries/images/create/INSERT_image.sql) (write, `event-thumbnail`, the owner club, the caller, `altText`; saved before is `409`) → 5. [`events/thumbnails/confirm/UPDATE_event_thumbnail.sql`](../../database/queries/events/thumbnails/confirm/UPDATE_event_thumbnail.sql) (write) → 6. [`images/release/UPDATE_image_soft_delete_if_unused.sql`](../../database/queries/images/release/UPDATE_image_soft_delete_if_unused.sql) (write, the old flyer, if there was one) → 7. [`audit/create/SELECT_actor_role.sql`](../../database/queries/audit/create/SELECT_actor_role.sql) (read, the caller's role, for the history) → 8. [`audit/create/INSERT_audit_entry.sql`](../../database/queries/audit/create/INSERT_audit_entry.sql) (write, the [edit history](../../database/README.md#33-edit-history))
 
 **Plan:** PDF upload guide, p. 26 · [query group 27](../../database/README.md#27-club-and-event-thumbnail-metadata-assignment)
 

@@ -1,5 +1,5 @@
 // Package storage is where image files live. Their bytes never pass through the API: it
-// only hands out links that let a browser fetch a file itself.
+// only hands out links that let a browser upload a file, or show one, itself.
 package storage
 
 import "context"
@@ -9,6 +9,11 @@ import "context"
 type Files interface {
 	// ReadURL returns a link that anyone can open the file with, for about an hour.
 	ReadURL(ctx context.Context, key string) (string, error)
+	// UploadURL returns a link that anyone can PUT the file to, for a minute. The request's
+	// Content-Type has to be mimetype.
+	UploadURL(ctx context.Context, key, mimetype string) (string, error)
+	// Exists says whether the file has been uploaded.
+	Exists(ctx context.Context, key string) (bool, error)
 }
 
 // ReadURL is files.ReadURL for a file that may not exist: no key gives no link.

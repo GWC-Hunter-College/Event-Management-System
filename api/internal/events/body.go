@@ -24,11 +24,6 @@ type body struct {
 	Associates  web.Field[[]int]  `json:"associates"`
 }
 
-const (
-	maxLine        = 255       // characters in a VARCHAR(255) column
-	maxDescription = 65535 / 4 // a TEXT column has 65,535 bytes, and a character takes up to 4
-)
-
 // apply puts the fields that were sent into an event, and returns what's wrong with the
 // result. Which statuses are allowed is for the caller to check.
 func (b body) apply(event *Version) web.Problems {
@@ -39,10 +34,10 @@ func (b body) apply(event *Version) web.Problems {
 			*dest = value
 		}
 	}
-	text(&event.Title, b.Event.Title, "event.title", maxLine)
-	text(&event.Location, b.Event.Location, "event.location", maxLine)
-	text(&event.RSVPLink, b.Event.RSVPLink, "event.rsvpLink", maxLine)
-	text(&event.Description, b.Description, "description", maxDescription)
+	text(&event.Title, b.Event.Title, "event.title", web.MaxLine)
+	text(&event.Location, b.Event.Location, "event.location", web.MaxLine)
+	text(&event.RSVPLink, b.Event.RSVPLink, "event.rsvpLink", web.MaxLine)
+	text(&event.Description, b.Description, "description", web.MaxText)
 	if b.Event.RSVPLink.Sent() {
 		problems.CheckLink(event.RSVPLink, "event.rsvpLink")
 	}

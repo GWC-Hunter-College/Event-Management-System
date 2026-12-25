@@ -110,6 +110,8 @@ The PDF's internal function for storing an image's metadata after it's uploaded 
 
 **Status:** ⬜ Not built as a shared function. The legacy insert ([`images/INSERT_image.sql`](../../infrastructure/legacy/utils/query_client/queries/images/INSERT_image.sql)) runs inside the event-image [confirm route](images.md#-post-clubsclubideventseventidimagesconfirm), which has no auth. The module's version, under Queries below, also stores the owning club, the uploader, and the alt text.
 
+**In the new server:** built, `save` in [`internal/images/images.go`](../internal/images/images.go), which each confirm calls in its own transaction.
+
 **Notes:** build it as a shared service that each route-specific confirm handler calls. Don't expose a public generic write just because the PDF's label looks like an HTTP path; it's blue (internal) in the PDF.
 
 **Queries** (1): 1. [`images/create/INSERT_image.sql`](../../database/queries/images/create/INSERT_image.sql) (write). Each confirm route runs it inside its own transaction.

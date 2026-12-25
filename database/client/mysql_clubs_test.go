@@ -270,11 +270,11 @@ var clubQueryTests = map[string]func(*testDB){
 	},
 	"clubs/thumbnails/confirm/SELECT_club_logo_for_update.sql": func(db *testDB) {
 		const path = "clubs/thumbnails/confirm/SELECT_club_logo_for_update.sql"
-		var logo, none *string
+		var logo, none clubLogo
 		db.read(&logo, path, gwc)
-		equal(db.T, "GWC's logo", logo, ptr(gwcLogo))
+		equal(db.T, "GWC's logo", logo, clubLogo{"Girls Who Code @ Hunter", ptr(gwcLogo)})
 		db.read(&none, path, cooking)
-		equal(db.T, "a club with no logo", none, (*string)(nil))
+		equal(db.T, "a club with no logo", none, clubLogo{"Cooking Club", nil})
 		db.noRow(path, noClub)
 	},
 	"clubs/thumbnails/confirm/UPDATE_club_logo.sql": func(db *testDB) {
@@ -326,4 +326,9 @@ var clubQueryTests = map[string]func(*testDB){
 		equal(db.T, "by last update", db.announcementIDs(path, gwc, 50, 0), []int{mentorship, 20})
 		equal(db.T, "the second page of one", db.announcementIDs(path, gwc, 1, 1), []int{20})
 	},
+}
+
+type clubLogo struct {
+	Name   string  `db:"name"`
+	LogoID *string `db:"fk_logo_id"`
 }

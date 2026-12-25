@@ -121,7 +121,9 @@ Returns a presigned upload URL for an event thumbnail (PDF: `?filetype=<FILETYPE
 - **Response `200`:** unchanged from the built signer, `{ "uploadUrl", "imageId", "objectKey" }`.
 - **Next steps:** `PUT` the file to `uploadUrl`, then confirm with [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](images.md#-post-clubsclubideventseventidthumbnailsconfirm) (or its `/auth/events` equivalent), which also records the alt text.
 
-**Queries** (2): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 2. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → then the S3 presign (no query). Its confirm step is [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](images.md#-post-clubsclubideventseventidthumbnailsconfirm).
+**In the new server:** built, `SignFlyer` in [`internal/images/flyer.go`](../internal/images/flyer.go), to the proposal, with the [rules for every upload](images.md#how-image-uploads-work). The club-scoped signer isn't built there.
+
+**Queries** (2): 1. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → 2. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → then the S3 presign (no query). Its confirm step is [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](images.md#-post-clubsclubideventseventidthumbnailsconfirm).
 
 **Plan:** PDF "Endpoints Revamp", p. 18 · [query group 27](../../database/README.md#27-club-and-event-thumbnail-metadata-assignment) for the confirm step
 

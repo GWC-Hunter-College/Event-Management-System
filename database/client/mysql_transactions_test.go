@@ -506,7 +506,7 @@ func TestDeleteAndRestoreEvent(t *testing.T) {
 // replacement is a logo or flyer confirm: it stores a file, points at it, and releases
 // the file it replaces.
 type replacement struct {
-	lock, point string
+	lock, point string // the statements that lock the club or event, and point it at the file
 	target      int
 	purpose     string
 }
@@ -520,8 +520,12 @@ func (r replacement) with(image, objectKey string) step {
 				return err
 			}
 			old = event.ThumbnailID
-		} else if err := tx.get(&old, NewQuery(r.lock, r.target)); err != nil {
-			return err
+		} else {
+			var club clubLogo
+			if err := tx.get(&club, NewQuery(r.lock, r.target)); err != nil {
+				return err
+			}
+			old = club.LogoID
 		}
 		if err := tx.do(NewQuery("images/create/INSERT_image.sql", image, gwc, kelly, r.purpose, objectKey, nil, "image/png", "New")); err != nil {
 			return err

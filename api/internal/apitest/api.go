@@ -31,6 +31,7 @@ type API struct {
 	testing.TB
 	URL     string
 	Cognito *Cognito
+	Files   *Files
 	DB      *client.Client // the server's own
 	SQL     *sql.DB        // to set up a test, or to see what a request changed
 }
@@ -52,11 +53,11 @@ func New(t testing.TB) *API {
 	direct := sql.OpenDB(connector)
 	t.Cleanup(func() { direct.Close() })
 
-	a := &API{TB: t, Cognito: NewCognito(t), DB: db, SQL: direct}
+	a := &API{TB: t, Cognito: NewCognito(t), Files: &Files{}, DB: db, SQL: direct}
 	server := httptest.NewServer(server.New(server.Deps{
 		DB:             db,
 		Tokens:         auth.NewCognito(a.Cognito.Issuer, a.Cognito.ClientID),
-		Files:          Files{},
+		Files:          a.Files,
 		AllowedOrigins: []string{"*"},
 		// A fault shows up in the test's output, where a 500 alone would say nothing.
 		Log: slog.New(slog.NewTextHandler(testLog{t}, &slog.HandlerOptions{Level: slog.LevelWarn})),
@@ -196,6 +197,19 @@ func (a *API) SendWith(header http.Header, method, path, body string) Response {
 		a.Fatal(err)
 	}
 	return Response{a.TB, method + " " + path, response.StatusCode, response.Header, string(got)}
+}
+
+// AtOnce sends n requests at the same moment, and counts how many got each status.
+func AtOnce(n int, send func(i int) Response) map[int]int {
+	statuses := make(chan int, n)
+	for i := range n {
+		go func() { statuses <- send(i).Status }()
+	}
+	count := map[int]int{}
+	for range n {
+		count[<-statuses]++
+	}
+	return count
 }
 
 // Want checks the status, and that the body holds the same JSON as body.

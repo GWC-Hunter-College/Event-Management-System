@@ -4,8 +4,9 @@
 -- Used by: POST /clubs/{clubId}/thumbnails/confirm, first statement of its transaction.
 -- Params, in order:
 --   1. club id
--- Returns: fk_logo_id (NULL when the club has no logo), or no row (404).
-SELECT fk_logo_id
+-- Returns: name (the edit history's label) and fk_logo_id (NULL when the club has no
+--   logo), or no row (404).
+SELECT name, fk_logo_id
 FROM clubs
 WHERE id = ?
 FOR UPDATE;

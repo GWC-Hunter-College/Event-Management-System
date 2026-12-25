@@ -65,9 +65,9 @@ curl http://localhost:8080/health
 | `EMS_MYSQL_DSN` | Yes | The database, as a [go-sql-driver DSN](https://github.com/go-sql-driver/mysql#dsn-data-source-name). Add `?tls=true` for a remote one. The server sets the time zone and the other options the queries need. |
 | `EMS_COGNITO_USER_POOL_ID` | Yes | The user pool that signs the tokens. The server only fetches its public keys, so it needs no AWS credentials for this. |
 | `EMS_COGNITO_CLIENT_ID` | Yes | The app client the tokens must be for. |
-| `EMS_IMAGE_BUCKET` | Yes | The private S3 bucket that holds logos, flyers and photos. |
+| `EMS_IMAGE_BUCKET` | Yes | The private S3 bucket that holds logos, flyers and photos. Browsers upload straight to it, so its CORS rules have to allow `PUT` with a `Content-Type` header, as they do today. |
 | `AWS_REGION` | Yes | The bucket's region. |
-| AWS credentials | Yes | For the links to images. The server finds them where [every AWS SDK looks](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html): variables, a profile, or the machine's role. They need `s3:GetObject` on the bucket. Signing a link doesn't call AWS, so to work on something else, any made-up values will do: the images just won't load. |
+| AWS credentials | Yes | For the links that show and upload images. The server finds them where [every AWS SDK looks](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html): variables, a profile, or the machine's role. They need `s3:GetObject` and `s3:PutObject` on the bucket's files, and `s3:ListBucket` on the bucket, because without that one S3 calls a missing file forbidden. Signing a link doesn't call AWS, so to work on something else, any made-up values will do: images just won't load or upload. |
 | `EMS_ADDR` | No | Where to listen. Default `:8080`. |
 | `EMS_ALLOWED_ORIGINS` | No | The sites whose pages may call the API, separated by commas, such as `https://clubs.example.org,http://localhost:5173`. Default `*`, every site, as today. |
 
@@ -148,7 +148,7 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
 | **Clubs** | | | | | | | | |
 | 🟢 | GET | `/clubs` | Lists clubs. In the new server, only verified ones unless `?verified=all`. | ✅ | [Built](internal/clubs/list.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
-| 🔴 | POST | `/clubs` | Creates a club (with no owner). | ✅ | | Now | 4 | [clubs.md](endpoints/clubs.md#-post-clubs) |
+| 🔴 | POST | `/clubs` | Creates a club (with no owner). In the new server, the caller becomes its owner. | ✅ | [Built](internal/clubs/create.go) | Now | 6 | [clubs.md](endpoints/clubs.md#-post-clubs) |
 | 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | [Built](internal/clubs/get.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
 | 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
 | **Memberships** | | | | | | | | |
@@ -169,7 +169,7 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | [Built](internal/events/get.go) | Now | 4 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
 | 🔴 | GET | `/auth/events/{eventId}/images` | Returns an event's images, drafts included, for its managers. | ⬜ | | Later | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventidimages) |
 | 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | [Built](internal/events/update.go) | Now | 13 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
-| 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
+| 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | [Built](internal/images/flyer.go) | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
 | 🔴 | POST | `/auth/events/{eventId}/images` | Presigned upload for an event gallery image. | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidimages) |
 | 🔴 | DELETE | `/auth/events/{eventId}` | Deletes an event (soft delete). | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-delete-autheventseventid) |
 | 🔴 | POST | `/auth/events/{eventId}/restore` | Restores an event deleted less than 30 days ago (owning club's e-board or owners, or an admin). Proposed; not in the PDF. | ⬜ | | Later | 6 | [event-management.md](endpoints/event-management.md#-post-autheventseventidrestore) |
@@ -183,10 +183,10 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | DELETE | `/auth/announcements/{announcementId}` | Deletes an announcement (soft delete). | ⬜ | | Later | 2 | [announcements.md](endpoints/announcements.md#-delete-authannouncementsannouncementid) |
 | 🔴 | POST | `/auth/announcements/{announcementId}/restore` | Restores an announcement deleted less than 30 days ago. | ⬜ | | Later | 5 | [announcements.md](endpoints/announcements.md#-post-authannouncementsannouncementidrestore) |
 | **Images** | | | | | | | | |
-| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
-| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
-| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails` | Presigned S3 upload URL for an event thumbnail. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnails) |
-| 🔴 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails/confirm` | Attaches an uploaded thumbnail to its event. | ⬜ | | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. In the new server, only for the club's e-board and owners. | ✅ | [Built](internal/images/logo.go) | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
+| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | [Built](internal/images/logo.go) | Now | 8 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails` | Presigned S3 upload URL for an event thumbnail. The new server has `/auth/events/{eventId}/thumbnails` instead. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnails) |
+| 🔴 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails/confirm` | Attaches an uploaded thumbnail to its event. | ⬜ | [Built](internal/images/flyer.go) | Now | 8 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) |
 | 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images` | Presigned S3 upload URL for an event gallery image. | ✅ | | Later | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimages) |
 | 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images/confirm` | Records an uploaded gallery image. Fails on warm invocations. | 🟨 | | Later | 4 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimagesconfirm) |
 | 🟢 | GET | `/clubs/{clubId}/events/{eventId}/images` | Lists gallery images with signed URLs. Broken: missing SQL file. | 🟨 | | Later | 2 | [images.md](endpoints/images.md#-get-clubsclubideventseventidimages) |
@@ -206,7 +206,7 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔵 | function | Club role check | Is the caller e-board or owner of a club? No deployed handler calls it. | 🟨 | [Built](internal/clubs/clubs.go) | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
 | 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No deployed handler calls it. | 🟨 | [Built](internal/events/events.go) | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
 | 🔵 | function | Admin check | Is the caller an admin? | ⬜ | | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
-| 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
+| 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | [Built](internal/images/images.go) | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
 | **Operational** | | | | | | | | |
 | 🟢 | GET | `/health` | Liveness check; returns a fixed greeting. | ✅ | [Built](internal/server/routes.go) | — | 0 | [operational.md](endpoints/operational.md#-get-health) |
 | 🟢 | GET | `/database/test` | Database connectivity check. Dormant: neither API registers it. | 🟨 | | — | 0 | [operational.md](endpoints/operational.md#-get-databasetest) |
@@ -274,7 +274,7 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Events**
 
-- Should the protected event routes be `/auth/events/{eventId}/...` (the revamp) or the current club-scoped media paths? Either way, keep one upload signer.
+- Should the protected event routes be `/auth/events/{eventId}/...` (the revamp) or the current club-scoped media paths? Either way, keep one upload signer. The new server uses the paths in [coverage.md](coverage.md#needed-now): a flyer is signed at `/auth/events/{eventId}/thumbnails` and confirmed at the club-scoped path.
 - Member lists: which fields and pagination does `GET /clubs/{clubId}/members` need, may ordinary members see the list at all (without emails, per [decision 6](#decisions)), and is `/eboard` a separate endpoint or a filter on it?
 
 **Clubs**
@@ -283,7 +283,7 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Images**
 
-- Image rules: who may upload, confirm, and delete; content checks; verifying the S3 object exists; one transaction per confirm; replacing old images; and recovering from failed deletes. Should the club-logo signer return `imageId` and `objectKey` like the others (and the PDF)?
+- Should an upload have a size limit? A signed link can only enforce one if the form sends the file's size first. And should a file that's never confirmed be deleted from the bucket after a while? Neither happens today, and since anyone can create a club, any signed-in student can upload.
 
 **Contracts**
 

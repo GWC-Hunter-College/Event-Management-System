@@ -411,6 +411,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 **Status:** ✅ · **Endpoints:** 🔴 [`GET /me/clubs`](../api/endpoints/me.md#-get-meclubs).
 **Files:** `me/clubs/list/SELECT_student_clubs.sql` (fixed: reads `club_members.role`). `thumbnail_url` is the logo's object key; the API signs it.
+**Notes:** Lists the student's unverified clubs too, each with its `verified` flag, so the page can show the badge ([decision 17](../api/README.md#decisions)).
 
 ### 4. Current student's events
 

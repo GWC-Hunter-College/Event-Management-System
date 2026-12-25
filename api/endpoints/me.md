@@ -99,7 +99,7 @@ Lists every club the caller has joined, with the caller's role in each. The fron
 - `thumbnailUrl` holds the logo's S3 object key, not a signed or public URL. It's omitted when the club has no logo.
 - The schema doesn't make the two role flags mutually exclusive; `owner` wins.
 
-**Proposed changes** (Need: **Now**; screens: My Clubs cards, and every page that derives the viewer's role): `thumbnailUrl` becomes a readable URL ([proposed club object](clubs.md#proposed-club-object)). `role` and the envelope are unchanged; in the baseline schema `role` is read straight from `club_members.role` ([decision 11](../README.md#decisions)). Clubs are ordered by name.
+**Proposed changes** (Need: **Now**; screens: My Clubs cards, and every page that derives the viewer's role): `thumbnailUrl` becomes a readable URL ([proposed club object](clubs.md#proposed-club-object)). `role` and the envelope are unchanged; in the baseline schema `role` is read straight from `club_members.role` ([decision 11](../README.md#decisions)). Each club also has `verified`, because the list includes the caller's unverified clubs and the page can show a badge ([decision 17](../README.md#decisions)). Clubs are ordered by name.
 
 **Queries** (1): 1. [`me/clubs/list/SELECT_student_clubs.sql`](../../database/queries/me/clubs/list/SELECT_student_clubs.sql) (read)
 

@@ -29,7 +29,7 @@ Routes are registered in [`club_routes.go`](../../infrastructure/legacy/gateway/
 | `description` | `GET /clubs`, `GET /clubs/{clubId}` | Newly in the list: club cards show it. `null` when unset. |
 | `tags` | `GET /clubs`, `GET /clubs/{clubId}` | New. Topic keys from the fixed list below, lowercase, at most 3; `[]` when none. The UI uppercases them for display. Needs a `club_tags` table ([schema needs](../coverage.md#schema-needs)). |
 | `memberCount` | `GET /clubs`, `GET /clubs/{clubId}` | New. Count of `club_members` rows. The frontend hides the count when it's absent, so it can ship later than the rest. |
-| `verified` | `GET /clubs`, `GET /clubs/{clubId}` | New. Lets the frontend show a badge, on a club's page and in a list with `verified=all`. |
+| `verified` | `GET /clubs`, `GET /clubs/{clubId}`, `GET /me/clubs` | New. Lets the frontend show a badge, on a club's page, in a list with `verified=all`, and in My Clubs. |
 | `website_url` | `GET /clubs/{clubId}` | Unchanged (snake_case). No screen shows it. |
 | `role` | `GET /me/clubs` only | Unchanged. |
 

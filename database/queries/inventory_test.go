@@ -28,7 +28,7 @@ var migratedQueries = []struct {
 	{"events/images/confirm/INSERT_event_image.sql", 74, "7cfedca2b318385f7747228674b9828c4dbc985d7db445df7e0dea4c410245cd", false},
 	{"images/create/INSERT_image.sql", 959, "99f3b079b861d64497d6814c51b4ab3956e6a93c8f3b58a10b50264d0cfa35fd", true},
 	{"events/read/SELECT_events.sql", 2040, "205f5713ed639bdfa8adfeed20cbcf5f1a88cd561eff0b54f483414725de5f49", true},
-	{"me/clubs/list/SELECT_student_clubs.sql", 524, "8ac7d54c6257f6b19c25dfeaf0994b8bfa161b1d02d858a6621597f3969d6a6a", true},
+	{"me/clubs/list/SELECT_student_clubs.sql", 671, "7b85b98b79eec5fbb22ff2b17f1b2af9b84548a752e47a091a1ec90939297e3e", true},
 	{"me/events/list/SELECT_student_events.sql", 2052, "e972944283e864e161cbd1e00c4146127163de2d8a4fb27482a68884bb513244", true},
 	{"me/get/SELECT_student_by_sub.sql", 189, "abe30d5eded05b5bea2162a1e93fcee66b20142bb47e5e0fac8b5833a96ddc47", false},
 	{"students/ensure/EXISTS_student_by_sub.sql", 278, "1c36fc43596da415f30e3e15d88a2659fb02a22761209e88e0b4adc8e82a3a96", false},

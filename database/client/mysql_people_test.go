@@ -44,12 +44,13 @@ var studentQueryTests = map[string]func(*testDB){
 			ID           int     `db:"id"`
 			Name         string  `db:"name"`
 			ThumbnailURL *string `db:"thumbnail_url"`
+			Verified     bool    `db:"verified"`
 			Role         string  `db:"role"`
 		}
 		for student, want := range map[string][]membership{
-			kelly:  {{cooking, "Cooking Club", nil, "member"}, {gwc, "Girls Who Code @ Hunter", ptr(objectKeys[gwcLogo]), "owner"}},
-			james:  {{cooking, "Cooking Club", nil, "eboard"}},
-			fatima: {{hiking, "Hiking Club", nil, "owner"}, {math, "Math Club", nil, "member"}},
+			kelly:  {{cooking, "Cooking Club", nil, false, "member"}, {gwc, "Girls Who Code @ Hunter", ptr(objectKeys[gwcLogo]), true, "owner"}},
+			james:  {{cooking, "Cooking Club", nil, false, "eboard"}},
+			fatima: {{hiking, "Hiking Club", nil, false, "owner"}, {math, "Math Club", nil, true, "member"}},
 			nobody: nil,
 		} {
 			var got []membership

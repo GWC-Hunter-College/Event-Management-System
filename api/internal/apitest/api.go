@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 
@@ -40,6 +41,7 @@ func New(t testing.TB) *API {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	db.LimitPool(10, time.Minute) // like the real server, or a busy test could use up MySQL's connections
 	connector, err := mysql.NewConnector(&config)
 	if err != nil {
 		t.Fatal(err)

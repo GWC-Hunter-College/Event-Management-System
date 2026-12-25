@@ -320,7 +320,7 @@ The server takes a few seconds to start, and the tests about 15. `-count=1` stop
 - **Databases.** Each test creates its own database, named `ems_test_` and a random suffix, and drops it afterwards. The tests refuse to create or drop any other name, or to use a DSN that names one. A killed run can leave some behind, which are safe to drop.
 - **Server.** It needs MySQL 8.0's default `sql_mode`, and an account that can create databases, set the session `timestamp`, and read `performance_schema`, such as root.
 - **Clock.** Each connection's `timestamp` is fixed, so `CURRENT_TIMESTAMP` and `UTC_TIMESTAMP()` stand still. Tests check a 30-day limit to the second by moving the clock.
-- **CI.** [`backend-ci.yml`](../.github/workflows/backend-ci.yml) runs them on every pull request into `staging` or `production`, and on pushes to `staging`. There, a missing `EMS_TEST_MYSQL_DSN` is a failure, not a skip.
+- **CI.** [`backend-ci.yml`](../.github/workflows/backend-ci.yml) runs them on every pull request, whatever its base branch, and on pushes to `staging`. There, a missing `EMS_TEST_MYSQL_DSN` is a failure, not a skip.
 
 The integration tests are the `client/mysql_*_test.go` files:
 

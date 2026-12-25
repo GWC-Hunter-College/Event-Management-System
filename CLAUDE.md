@@ -31,4 +31,5 @@ Without `EMS_TEST_MYSQL_DSN` the integration tests skip, so a pass proves little
 - A new query needs an integration test. A schema change also updates the seed and `database/docs/schema.dbml`.
 - A new API endpoint needs tests that send real HTTP requests, covering success, bad input, not signed in and not allowed.
 - Work out expected test values from the docs and the seed, never from what the code returned. Don't skip or loosen a test to make it pass.
-- Branch from `staging` and open PRs into `staging`. Never deploy or merge without being asked.
+- Branch from `staging` and open PRs into `staging`. A stacked PR is the exception: branch from the branch it builds on, and open the PR into that branch, so it shows only its own changes. CI runs on every PR, whatever its base.
+- Never deploy or merge without being asked.

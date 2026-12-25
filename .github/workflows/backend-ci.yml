@@ -1,10 +1,10 @@
 name: Backend CI
 
+# Every pull request runs this, whatever its base branch, so stacked ones are checked too.
 # There are no path filters on purpose. A required check that a filter skips never
 # reports, and the pull request waits for it forever.
 on:
   pull_request:
-    branches: [staging, production]
   push:
     branches: [staging]
 

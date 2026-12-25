@@ -627,7 +627,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 ### 34. Notifications
 
-**Status:** ✅ · **Endpoints:** 🔴 `GET /me/notifications`, `GET /me/notifications/unread-count`, `PATCH /me/notifications/{notificationId}` and `POST /me/notifications/read-all`.
+**Status:** ✅ · **Endpoints:** ⬜ 🔴 every route in [notifications.md](../api/endpoints/notifications.md): [`GET /me/notifications`](../api/endpoints/notifications.md#-get-menotifications), [`GET /me/notifications/unread-count`](../api/endpoints/notifications.md#-get-menotificationsunread-count), [`PATCH /me/notifications/{notificationId}`](../api/endpoints/notifications.md#-patch-menotificationsnotificationid) and [`POST /me/notifications/read-all`](../api/endpoints/notifications.md#-post-menotificationsread-all).
 **Files:** `notifications/*` (six).
 **Notes:**
 

@@ -40,6 +40,8 @@ Joins the caller to a club as a regular member. The frontend's Club page calls i
 
 **Proposed changes** (Need: **Now**; screen: Club page "+ JOIN CLUB"): `404` for a missing club and `409` for an existing membership, instead of `400` for both ([M3](../coverage.md#m3-400-where-the-frontend-expects-401-403-or-404)). Request and `200` response unchanged; the frontend only checks `res.ok` and then re-reads `GET /me/clubs`.
 
+**In the new server:** built, `Join` in [`internal/memberships/memberships.go`](../internal/memberships/memberships.go), to the proposal. An owner or e-board member who joins again gets the `409` too, and keeps their role.
+
 **PDF path:** the planning PDF writes this route as `POST /clubs/{clubId}/members` ("join a club as a member"). By design it's self-join only; no endpoint adds a different student ([query group 19](../../database/README.md#19-add-a-specified-club-member)).
 
 **Queries** (2): 1. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, `404`) → 2. [`clubs/members/create/INSERT_club_member.sql`](../../database/queries/clubs/members/create/INSERT_club_member.sql) (write, 0 rows is `409`). No transaction: the insert is guarded on its own.
@@ -87,6 +89,8 @@ Leaves a club as the caller; an owner can't leave. The frontend's Club page call
 - **Response `200`:** unchanged, `{"message": "Successfully left club", "clubId": 7, "left": true}`.
 - **Errors:** `401` no token (API Gateway), `403` the caller is the club's last owner, `404` the caller isn't a member or the club doesn't exist, `500` ([M3](../coverage.md#m3-400-where-the-frontend-expects-401-403-or-404)).
 - **Owners:** an owner can leave while the club has another owner; the last owner can't ([decision 11](../README.md#decisions)). The deployed SQL refuses every owner.
+
+**In the new server:** built, `Leave` in [`internal/memberships/memberships.go`](../internal/memberships/memberships.go), to the proposal.
 
 **Queries** (3; all in one transaction): 1. [`clubs/members/update_role/SELECT_club_owners_for_update.sql`](../../database/queries/clubs/members/update_role/SELECT_club_owners_for_update.sql) (read, locks the owner rows) → 2. [`clubs/members/leave/DELETE_club_member.sql`](../../database/queries/clubs/members/leave/DELETE_club_member.sql) (write) → on 0 rows: 3. [`authorization/clubs/is_member/IS_club_member.sql`](../../database/queries/authorization/clubs/is_member/IS_club_member.sql) (read, 0 is `404`; 1 is `403`, the caller is the last owner)
 

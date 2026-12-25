@@ -25,6 +25,8 @@ api/
     ├── storage/         links to image files: the Files interface, and S3 behind it
     ├── clubs/           the club endpoints
     ├── events/          the event endpoints, and the event object they share
+    ├── me/              the endpoints about the signed-in student
+    ├── memberships/     joining and leaving a club
     └── apitest/         what the tests share: the whole server on a seeded database,
                          with stand-ins for Cognito and S3
 ```
@@ -48,9 +50,9 @@ The Code column links to an endpoint's file once it's built. Until then it names
 
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
-| [`GET /me`](endpoints/me.md#-get-me) | `internal/me/` | `database/queries/me/get/` | Yes, after extracting API Gateway/JWT parsing and database connection creation. |
-| [`GET /me/clubs`](endpoints/me.md#-get-meclubs) | `internal/me/` | `database/queries/me/clubs/list/` | Yes, after extracting the HTTP/JWT and database adapters. |
-| [`GET /me/events`](endpoints/me.md#-get-meevents) | `internal/me/` | `database/queries/me/events/list/` | Yes, after extracting the HTTP/JWT and database adapters. |
+| [`GET /me`](endpoints/me.md#-get-me) | [`internal/me/me.go`](internal/me/me.go) | `database/queries/me/get/` | Built. |
+| [`GET /me/clubs`](endpoints/me.md#-get-meclubs) | [`internal/me/me.go`](internal/me/me.go) | `database/queries/me/clubs/list/` | Built. |
+| [`GET /me/events`](endpoints/me.md#-get-meevents) | [`internal/me/me.go`](internal/me/me.go) | `database/queries/me/events/list/` | Built. |
 | PDF path `GET /me/clubs/events` | Served by `GET /me/events`; the PDF path is added as an alias only if a client needs it. | `database/queries/me/events/list/` | Partial; `GET /me/events` is reusable, and the PDF path itself isn't built. |
 | [`GET /me/clubs/eboard`](endpoints/me.md#-get-meclubseboard) | `internal/me/` | `database/queries/me/clubs/list/`, with the rows filtered by role in the API. There's no e-board query of its own ([query group 17](../database/README.md#17-my-e-board-clubs)). | Partial. |
 
@@ -62,8 +64,8 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | [`POST /clubs`](endpoints/clubs.md#-post-clubs) | `internal/clubs/` | `database/queries/clubs/create/` | Yes, after extracting the HTTP/JWT and database adapters. |
 | [`GET /clubs/{clubId}`](endpoints/clubs.md#-get-clubsclubid) | [`internal/clubs/get.go`](internal/clubs/get.go) | `database/queries/clubs/get/` | Built. |
 | [`PATCH /clubs/{clubId}`](endpoints/clubs.md#-patch-clubsclubid) | `internal/clubs/` | `database/queries/clubs/update/` and `database/queries/clubs/tags/replace/` ([query group 30](../database/README.md#30-club-update)). | N/A until built. |
-| [`POST /clubs/{clubId}/members/me`](endpoints/memberships.md#-post-clubsclubidmembersme) | `internal/memberships/` | `database/queries/clubs/members/create/`, or a caller-specific wrapper under `join/`. | Yes, after extracting the HTTP/JWT and database adapters. |
-| [`DELETE /clubs/{clubId}/members/me`](endpoints/memberships.md#-delete-clubsclubidmembersme) | `internal/memberships/` | `database/queries/clubs/members/leave/` | Partial; the handler and query logic are reusable once the route's authorizer is fixed. |
+| [`POST /clubs/{clubId}/members/me`](endpoints/memberships.md#-post-clubsclubidmembersme) | [`internal/memberships/memberships.go`](internal/memberships/memberships.go) | `database/queries/clubs/members/create/` | Built. |
+| [`DELETE /clubs/{clubId}/members/me`](endpoints/memberships.md#-delete-clubsclubidmembersme) | [`internal/memberships/memberships.go`](internal/memberships/memberships.go) | `database/queries/clubs/members/leave/` | Built. |
 | [`GET /clubs/{clubId}/members`](endpoints/memberships.md#-get-clubsclubidmembers) | `internal/memberships/` | `database/queries/clubs/members/list/` | N/A until built. |
 | [`GET /clubs/{clubId}/eboard`](endpoints/memberships.md#-get-clubsclubideboard) | `internal/memberships/` | Prefer the shared `database/queries/clubs/members/list/`. | N/A until built. |
 | [`PUT /clubs/{clubId}/members/roles`](endpoints/memberships.md#-put-clubsclubidmembersroles) | `internal/memberships/` | `database/queries/clubs/members/update_role/` | N/A until built. |
@@ -157,7 +159,7 @@ The pieces depend on each other in this order. Each step needs the ones before i
 
 1. **Built.** The server, JSON responses, sign-in, and the caller's students row.
 2. **Built.** The public reads.
-3. Memberships and the `/me` reads.
+3. **Built.** The `/me` reads, and joining and leaving a club.
 4. The role checks, then creating and updating events.
 5. Creating clubs, and storage: signing uploads and confirming them.
 6. The other planned (⬜) routes, each when a screen needs it.

@@ -3,8 +3,11 @@ package server
 import (
 	"net/http"
 
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/clubs"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/events"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/me"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/memberships"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 )
 
@@ -17,14 +20,23 @@ type route struct {
 
 // routes is every endpoint the API serves. The contracts are in api/endpoints/.
 func routes(deps Deps) []route {
+	signedIn := auth.Gate{Tokens: deps.Tokens, DB: deps.DB}.SignedIn
 	clubs := clubs.Endpoints{DB: deps.DB, Files: deps.Files}
 	events := events.Endpoints{DB: deps.DB, Files: deps.Files}
+	me := me.Endpoints{DB: deps.DB, Files: deps.Files}
+	memberships := memberships.Endpoints{DB: deps.DB}
 	return []route{
 		{"GET /health", health},
+
+		{"GET /me", signedIn(me.Get)},
+		{"GET /me/clubs", signedIn(me.Clubs)},
+		{"GET /me/events", signedIn(me.Events)},
 
 		{"GET /clubs", clubs.List},
 		{"GET /clubs/{clubId}", clubs.Get},
 		{"GET /clubs/{clubId}/events", events.ListForClub},
+		{"POST /clubs/{clubId}/members/me", signedIn(memberships.Join)},
+		{"DELETE /clubs/{clubId}/members/me", signedIn(memberships.Leave)},
 
 		{"GET /events", events.List},
 		{"GET /events/{eventId}", events.Get},

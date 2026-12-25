@@ -141,9 +141,9 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | Access | Method | Path | What it does | Status | New server | Frontend need | Queries | Docs |
 | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
 | **Me** | | | | | | | | |
-| 🔴 | GET | `/me` | Returns the caller's student record. | ✅ | | Later | 2 | [me.md](endpoints/me.md#-get-me) |
-| 🔴 | GET | `/me/clubs` | Lists the caller's clubs with their role in each. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meclubs) |
-| 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
+| 🔴 | GET | `/me` | Returns the caller's student record. | ✅ | [Built](internal/me/me.go) | Later | 2 | [me.md](endpoints/me.md#-get-me) |
+| 🔴 | GET | `/me/clubs` | Lists the caller's clubs with their role in each. | ✅ | [Built](internal/me/me.go) | Now | 1 | [me.md](endpoints/me.md#-get-meclubs) |
+| 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | [Built](internal/me/me.go) | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
 | 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
 | **Clubs** | | | | | | | | |
 | 🟢 | GET | `/clubs` | Lists clubs. In the new server, only verified ones unless `?verified=all`. | ✅ | [Built](internal/clubs/list.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
@@ -151,8 +151,8 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | [Built](internal/clubs/get.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
 | 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
 | **Memberships** | | | | | | | | |
-| 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |
-| 🟢 | DELETE | `/clubs/{clubId}/members/me` | Leaves a club. Broken: the route has no authorizer. | 🟨 | | Now | 3 | [memberships.md](endpoints/memberships.md#-delete-clubsclubidmembersme) |
+| 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | [Built](internal/memberships/memberships.go) | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |
+| 🟢 | DELETE | `/clubs/{clubId}/members/me` | Leaves a club. Broken: the route has no authorizer. In the new server, it needs a sign-in. | 🟨 | [Built](internal/memberships/memberships.go) | Now | 3 | [memberships.md](endpoints/memberships.md#-delete-clubsclubidmembersme) |
 | 🔴 | GET | `/clubs/{clubId}/members` | Lists a club's members, for its e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubidmembers) |
 | 🔴 | GET | `/clubs/{clubId}/eboard` | Lists a club's e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubideboard) |
 | 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |
@@ -289,7 +289,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Contracts**
 
-- `students.email` is nullable, but the Go model isn't. Should `GET /me` allow a `null` email?
 - Should `/health` be split into liveness and readiness checks?
 - Should the PDF's paths, such as `/me/clubs/events`, exist as aliases? Only if a client needs them.
 

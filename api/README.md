@@ -168,7 +168,7 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | **Event management (`/auth/events`)** | | | | | | | | |
 | 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | [Built](internal/events/get.go) | Now | 4 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
 | 🔴 | GET | `/auth/events/{eventId}/images` | Returns an event's images, drafts included, for its managers. | ⬜ | | Later | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventidimages) |
-| 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | | Now | 10 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
+| 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | [Built](internal/events/update.go) | Now | 13 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
 | 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
 | 🔴 | POST | `/auth/events/{eventId}/images` | Presigned upload for an event gallery image. | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidimages) |
 | 🔴 | DELETE | `/auth/events/{eventId}` | Deletes an event (soft delete). | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-delete-autheventseventid) |
@@ -275,7 +275,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 **Events**
 
 - Should the protected event routes be `/auth/events/{eventId}/...` (the revamp) or the current club-scoped media paths? Either way, keep one upload signer.
-- What can `PATCH /auth/events/{eventId}` change (fields, associate clubs), and what are the publish rules? (Concurrent edits are last-write-wins for now, and deleting is a soft delete: [schema decisions](../database/docs/schema-review.md#decisions) 4 and 6.)
 - Member lists: which fields and pagination does `GET /clubs/{clubId}/members` need, may ordinary members see the list at all (without emails, per [decision 6](#decisions)), and is `/eboard` a separate endpoint or a filter on it?
 
 **Clubs**

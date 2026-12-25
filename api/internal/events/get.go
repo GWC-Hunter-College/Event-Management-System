@@ -19,7 +19,7 @@ func (e Endpoints) Get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return e.writeEvent(w, r, id, true)
+	return e.writeEvent(w, r, "fetched", id, true)
 }
 
 // GetForManager is GET /auth/events/{eventId}. It returns an event in any status, drafts
@@ -32,11 +32,12 @@ func (e Endpoints) GetForManager(w http.ResponseWriter, r *http.Request, caller 
 	if err := RequireManager(r.Context(), e.DB, caller.ID, id); err != nil {
 		return err
 	}
-	return e.writeEvent(w, r, id, false)
+	return e.writeEvent(w, r, "fetched", id, false)
 }
 
-// writeEvent answers with one event. With publicOnly, only a posted or cancelled one.
-func (e Endpoints) writeEvent(w http.ResponseWriter, r *http.Request, id int, publicOnly bool) error {
+// writeEvent answers with one event, and says what was done with it. With publicOnly, only
+// a posted or cancelled one.
+func (e Endpoints) writeEvent(w http.ResponseWriter, r *http.Request, done string, id int, publicOnly bool) error {
 	event, err := e.read(r.Context(), id, publicOnly)
 	if err != nil {
 		return err
@@ -44,7 +45,7 @@ func (e Endpoints) writeEvent(w http.ResponseWriter, r *http.Request, id int, pu
 	return web.JSON(w, struct {
 		Message string `json:"message"`
 		Event   Detail `json:"event"`
-	}{fmt.Sprintf("Successfully fetched event %d", id), event})
+	}{fmt.Sprintf("Successfully %s event %d", done, id), event})
 }
 
 func (e Endpoints) read(ctx context.Context, id int, publicOnly bool) (Detail, error) {

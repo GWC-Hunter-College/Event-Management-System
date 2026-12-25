@@ -111,6 +111,20 @@ func (a *API) WantHistory(entity string, id int, want ...string) {
 	}
 }
 
+// With returns a JSON object with some fields replaced or added, for an expected answer
+// that's nearly the same as another.
+func (a *API) With(object, fields string) string {
+	a.Helper()
+	changed := map[string]any{}
+	for _, text := range []string{object, fields} {
+		// Reading a second object into a map keeps what the first one had.
+		if err := json.Unmarshal([]byte(text), &changed); err != nil {
+			a.Fatalf("not a JSON object: %v\n%s", err, text)
+		}
+	}
+	return indent(changed)
+}
+
 func parse(t testing.TB, text string) (value any) {
 	t.Helper()
 	if err := json.Unmarshal([]byte(text), &value); err != nil {

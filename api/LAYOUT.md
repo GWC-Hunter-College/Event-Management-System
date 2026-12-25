@@ -86,7 +86,7 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | [`GET /events/{eventId}/images`](endpoints/events.md#-get-eventseventidimages) | `internal/images/` | `database/queries/events/read/` (visibility) and `database/queries/events/images/list/` | Partial; needs a storage-provider abstraction. The query and the posted-visibility check exist. |
 | [`GET /auth/events/{eventId}`](endpoints/event-management.md#-get-autheventseventid) | [`internal/events/get.go`](internal/events/get.go) | `database/queries/events/read/` and `database/queries/authorization/events/can_manage/`. | Built. |
 | [`GET /auth/events/{eventId}/images`](endpoints/event-management.md#-get-autheventseventidimages) | `internal/images/` | `database/queries/events/images/list/` plus the shared authorization query. | Partial; needs the policy and a storage adapter. The SQL exists. |
-| [`PATCH /auth/events/{eventId}`](endpoints/event-management.md#-patch-autheventseventid) | `internal/events/` | `database/queries/events/update/` | N/A until built. |
+| [`PATCH /auth/events/{eventId}`](endpoints/event-management.md#-patch-autheventseventid) | [`internal/events/update.go`](internal/events/update.go) | `database/queries/events/update/` | Built. |
 | [`POST /auth/events/{eventId}/thumbnails`](endpoints/event-management.md#-post-autheventseventidthumbnails) | `internal/images/` | N/A for signing; the confirm step would use `database/queries/events/thumbnails/confirm/`. | Partial; the signer is reusable behind a storage-provider abstraction, but authorization and confirmation are missing. |
 | [`POST /auth/events/{eventId}/images`](endpoints/event-management.md#-post-autheventseventidimages) | `internal/images/` | `database/queries/events/images/confirm/` for the confirm step. | Partial; the signer and confirm behavior are reusable after adding the policy, storage adapter, and transaction. |
 | [`DELETE /auth/events/{eventId}`](endpoints/event-management.md#-delete-autheventseventid) | `internal/events/` | `database/queries/events/delete/` | N/A until built. |
@@ -161,7 +161,7 @@ The pieces depend on each other in this order. Each step needs the ones before i
 1. **Built.** The server, JSON responses, sign-in, and the caller's students row.
 2. **Built.** The public reads.
 3. **Built.** The `/me` reads, and joining and leaving a club.
-4. The role checks, then creating and updating events.
+4. **Built.** The role checks, then creating and updating events.
 5. Creating clubs, and storage: signing uploads and confirming them.
 6. The other planned (⬜) routes, each when a screen needs it.
 7. Switching the frontends from the Lambda handlers to this server. `infrastructure/legacy/` stays the working reference until that switch is reviewed.

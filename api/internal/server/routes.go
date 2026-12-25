@@ -43,6 +43,7 @@ func routes(deps Deps) []route {
 		{"GET /events", events.List},
 		{"GET /events/{eventId}", events.Get},
 		{"GET /auth/events/{eventId}", signedIn(events.GetForManager)},
+		{"PATCH /auth/events/{eventId}", signedIn(events.Update)},
 	}
 }
 

@@ -18,6 +18,7 @@ type Config struct {
 	MySQL           mysql.Config // the database
 	CognitoIssuer   string       // the user pool that signs the tokens
 	CognitoClientID string       // the app client the tokens must be for
+	ImageBucket     string       // the S3 bucket with the logos, flyers and photos
 	AllowedOrigins  []string     // the sites whose pages may call the API, or "*"
 }
 
@@ -42,6 +43,7 @@ func Load(getenv func(string) string) (Config, error) {
 	config := Config{
 		Addr:            optional("EMS_ADDR", ":8080"),
 		CognitoClientID: required("EMS_COGNITO_CLIENT_ID"),
+		ImageBucket:     required("EMS_IMAGE_BUCKET"),
 	}
 	if dsn := required("EMS_MYSQL_DSN"); dsn != "" {
 		parsed, err := databaseConfig(dsn)

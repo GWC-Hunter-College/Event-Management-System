@@ -15,6 +15,7 @@ import (
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/config"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/server"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/storage"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
 )
 
@@ -45,6 +46,10 @@ func run(ctx context.Context, getenv func(string) string, log *slog.Logger) erro
 	if err := reach(ctx, db); err != nil {
 		return err
 	}
+	images, err := storage.OpenS3(ctx, settings.ImageBucket)
+	if err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", settings.Addr)
 	if err != nil {
 		return err
@@ -52,6 +57,7 @@ func run(ctx context.Context, getenv func(string) string, log *slog.Logger) erro
 	return server.Serve(ctx, listener, server.New(server.Deps{
 		DB:             db,
 		Tokens:         auth.NewCognito(settings.CognitoIssuer, settings.CognitoClientID),
+		Files:          images,
 		AllowedOrigins: settings.AllowedOrigins,
 		Log:            log,
 	}), log)

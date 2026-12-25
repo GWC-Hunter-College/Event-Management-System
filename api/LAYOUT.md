@@ -22,6 +22,7 @@ api/
     ├── server/          the list of routes, and what every request goes through
     ├── web/             JSON responses and errors
     ├── auth/            who is calling: Cognito tokens, and the caller's students row
+    ├── storage/         links to image files: the Files interface, and S3 behind it
     └── apitest/         what the tests share, such as a stand-in user pool
 ```
 

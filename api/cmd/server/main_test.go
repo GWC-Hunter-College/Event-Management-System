@@ -20,12 +20,24 @@ func env(dsn string) func(string) string {
 			"EMS_MYSQL_DSN":            dsn,
 			"EMS_COGNITO_USER_POOL_ID": "us-east-1_test",
 			"EMS_COGNITO_CLIENT_ID":    "test-client",
+			"EMS_IMAGE_BUCKET":         "test-images",
 		}[name]
+	}
+}
+
+// setAWS gives the AWS SDK made-up settings, and nowhere else to find any.
+func setAWS(t *testing.T, accessKey string) {
+	for name, value := range map[string]string{
+		"AWS_REGION": "us-east-1", "AWS_ACCESS_KEY_ID": accessKey, "AWS_SECRET_ACCESS_KEY": accessKey,
+		"AWS_CONFIG_FILE": "/dev/null", "AWS_SHARED_CREDENTIALS_FILE": "/dev/null", "AWS_EC2_METADATA_DISABLED": "true",
+	} {
+		t.Setenv(name, value)
 	}
 }
 
 // TestRun starts the real server on a real database, calls it, and stops it.
 func TestRun(t *testing.T) {
+	setAWS(t, "made-up")
 	config := dbtest.Seeded(t)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -66,13 +78,16 @@ func TestRun(t *testing.T) {
 }
 
 func TestRunFailsAtOnce(t *testing.T) {
+	setAWS(t, "")
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	config := dbtest.Empty(t, time.Time{})
 	for name, test := range map[string]struct {
 		getenv func(string) string
 		want   string
 	}{
 		"without settings":         {func(string) string { return "" }, "EMS_MYSQL_DSN isn't set"},
 		"with no database to call": {env("ems:hunter2@tcp(127.0.0.1:1)/ems"), "can't reach the database"},
+		"without AWS credentials":  {env(config.FormatDSN()), "no AWS credentials"},
 	} {
 		err := run(context.Background(), test.getenv, log)
 		if err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "hunter2") {

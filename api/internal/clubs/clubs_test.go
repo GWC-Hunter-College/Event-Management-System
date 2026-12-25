@@ -7,6 +7,7 @@ import (
 
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/apitest"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/clubs"
+	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
 )
 
 func TestList(t *testing.T) {
@@ -117,4 +118,15 @@ func TestRequireManager(t *testing.T) {
 	} {
 		apitest.WantRefusal(t, test.who, clubs.RequireManager(context.Background(), api.DB, test.student, test.club), test.want)
 	}
+}
+
+// A club can be gone by the time a change locks it.
+func TestLockLogo(t *testing.T) {
+	t.Parallel()
+	api := apitest.New(t)
+	ctx := context.Background()
+	apitest.WantRefusal(t, "an unknown club", api.DB.WithTx(ctx, func(tx *client.Tx) error {
+		_, err := clubs.LockLogo(ctx, tx, 999)
+		return err
+	}), "404: Club with id 999 not found")
 }

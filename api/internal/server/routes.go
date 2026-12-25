@@ -6,6 +6,7 @@ import (
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/clubs"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/events"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/images"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/me"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/memberships"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
@@ -23,6 +24,7 @@ func routes(deps Deps) []route {
 	signedIn := auth.Gate{Tokens: deps.Tokens, DB: deps.DB}.SignedIn
 	clubs := clubs.Endpoints{DB: deps.DB, Files: deps.Files}
 	events := events.Endpoints{DB: deps.DB, Files: deps.Files}
+	images := images.Endpoints{DB: deps.DB, Files: deps.Files}
 	me := me.Endpoints{DB: deps.DB, Files: deps.Files}
 	memberships := memberships.Endpoints{DB: deps.DB}
 	return []route{
@@ -35,6 +37,8 @@ func routes(deps Deps) []route {
 		{"GET /clubs", clubs.List},
 		{"POST /clubs", signedIn(clubs.Create)},
 		{"GET /clubs/{clubId}", clubs.Get},
+		{"POST /clubs/{clubId}/thumbnails", signedIn(images.SignLogo)},
+		{"POST /clubs/{clubId}/thumbnails/confirm", signedIn(images.ConfirmLogo)},
 		{"GET /clubs/{clubId}/events", events.ListForClub},
 		{"POST /clubs/{clubId}/events", signedIn(events.Create)},
 		{"GET /clubs/{clubId}/events/drafts", signedIn(events.Drafts)},

@@ -2,6 +2,7 @@ package apitest
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"sync"
 )
@@ -10,6 +11,7 @@ import (
 type Files struct {
 	mu       sync.Mutex
 	uploaded map[string]bool
+	stopped  bool
 }
 
 func (*Files) ReadURL(_ context.Context, key string) (string, error) {
@@ -23,7 +25,17 @@ func (*Files) UploadURL(_ context.Context, key, mimetype string) (string, error)
 func (f *Files) Exists(_ context.Context, key string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.stopped {
+		return false, errors.New("S3 doesn't answer")
+	}
 	return f.uploaded[key], nil
+}
+
+// Stop makes S3 stop answering. Links can still be signed, because that takes no call.
+func (f *Files) Stop() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopped = true
 }
 
 // Put uploads a file, as a browser does with an upload link.

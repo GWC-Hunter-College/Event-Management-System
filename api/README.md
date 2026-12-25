@@ -183,8 +183,8 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | DELETE | `/auth/announcements/{announcementId}` | Deletes an announcement (soft delete). | ⬜ | | Later | 2 | [announcements.md](endpoints/announcements.md#-delete-authannouncementsannouncementid) |
 | 🔴 | POST | `/auth/announcements/{announcementId}/restore` | Restores an announcement deleted less than 30 days ago. | ⬜ | | Later | 5 | [announcements.md](endpoints/announcements.md#-post-authannouncementsannouncementidrestore) |
 | **Images** | | | | | | | | |
-| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
-| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. In the new server, only for the club's e-board and owners. | ✅ | [Built](internal/images/logo.go) | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
+| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | [Built](internal/images/logo.go) | Now | 8 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
 | 🟢 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails` | Presigned S3 upload URL for an event thumbnail. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnails) |
 | 🔴 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails/confirm` | Attaches an uploaded thumbnail to its event. | ⬜ | | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) |
 | 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images` | Presigned S3 upload URL for an event gallery image. | ✅ | | Later | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimages) |
@@ -206,7 +206,7 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔵 | function | Club role check | Is the caller e-board or owner of a club? No deployed handler calls it. | 🟨 | [Built](internal/clubs/clubs.go) | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
 | 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No deployed handler calls it. | 🟨 | [Built](internal/events/events.go) | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
 | 🔵 | function | Admin check | Is the caller an admin? | ⬜ | | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
-| 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
+| 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | [Built](internal/images/images.go) | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
 | **Operational** | | | | | | | | |
 | 🟢 | GET | `/health` | Liveness check; returns a fixed greeting. | ✅ | [Built](internal/server/routes.go) | — | 0 | [operational.md](endpoints/operational.md#-get-health) |
 | 🟢 | GET | `/database/test` | Database connectivity check. Dormant: neither API registers it. | 🟨 | | — | 0 | [operational.md](endpoints/operational.md#-get-databasetest) |
@@ -283,7 +283,7 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Images**
 
-- Image rules: who may upload, confirm, and delete; content checks; verifying the S3 object exists; one transaction per confirm; replacing old images; and recovering from failed deletes. Should the club-logo signer return `imageId` and `objectKey` like the others (and the PDF)?
+- Should an upload have a size limit? A signed link can only enforce one if the form sends the file's size first. And should a file that's never confirmed be deleted from the bucket after a while? Neither happens today, and since anyone can create a club, any signed-in student can upload.
 
 **Contracts**
 

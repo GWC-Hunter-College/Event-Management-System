@@ -27,6 +27,7 @@ api/
     ├── audit/           the edit history: who changed a club or an event, and what
     ├── clubs/           the club endpoints
     ├── events/          the event endpoints, and the event object they share
+    ├── images/          uploading club logos and event flyers
     ├── me/              the endpoints about the signed-in student
     ├── memberships/     joining and leaving a club
     └── apitest/         what the tests share: the whole server on a seeded database,
@@ -46,7 +47,7 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | Function | Code | Queries | Reusable |
 | --- | --- | --- | --- |
 | [🔵 Cognito student sync](endpoints/internal.md#-cognito-student-sync-trigger) | The trigger itself stays outside this module. The first signed-in request does the same job, in [`internal/auth/auth.go`](internal/auth/auth.go). | `database/queries/students/ensure/` | Yes, after extracting Cognito event parsing and the AWS credential/connection adapter. |
-| [🔵 Image metadata write (PDF `POST /images`)](endpoints/internal.md#-image-metadata-write-pdf-post-images) | `internal/images/`, shared by each confirm. | The shared image insert, inside the route-appropriate confirm transaction. | Partial; the insert primitive exists, but the generic function and its contract don't. |
+| [🔵 Image metadata write (PDF `POST /images`)](endpoints/internal.md#-image-metadata-write-pdf-post-images) | [`internal/images/images.go`](internal/images/images.go), shared by each confirm. | The shared image insert, inside the route-appropriate confirm transaction. | Built. |
 
 ### Me
 
@@ -97,8 +98,8 @@ The Code column links to an endpoint's file once it's built. Until then it names
 
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
-| [`POST /clubs/{clubId}/thumbnails`](endpoints/images.md#-post-clubsclubidthumbnails) | `internal/images/` | N/A for presigning; the confirm step would use `database/queries/clubs/thumbnails/confirm/`. | Yes, after introducing a storage-provider abstraction. |
-| [`POST /clubs/{clubId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) | `internal/images/` | `database/queries/clubs/thumbnails/confirm/` | N/A until built. |
+| [`POST /clubs/{clubId}/thumbnails`](endpoints/images.md#-post-clubsclubidthumbnails) | [`internal/images/logo.go`](internal/images/logo.go) | N/A for presigning; the confirm step uses `database/queries/clubs/thumbnails/confirm/`. | Built. |
+| [`POST /clubs/{clubId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) | [`internal/images/logo.go`](internal/images/logo.go) | `database/queries/clubs/thumbnails/confirm/` | Built. |
 | [`POST /clubs/{clubId}/events/{eventId}/thumbnails`](endpoints/images.md#-post-clubsclubideventseventidthumbnails) | `internal/images/` | N/A for presigning; the confirm step would use `database/queries/events/thumbnails/confirm/`. | Yes, after introducing storage and authorization adapters. |
 | [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) | `internal/images/` | `database/queries/events/thumbnails/confirm/` | N/A until built. |
 | [`POST /clubs/{clubId}/events/{eventId}/images`](endpoints/images.md#-post-clubsclubideventseventidimages) | `internal/images/` | N/A for presigning. | Yes, after introducing a storage-provider abstraction and an authorization policy. |

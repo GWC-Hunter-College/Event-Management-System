@@ -148,7 +148,7 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
 | **Clubs** | | | | | | | | |
 | 🟢 | GET | `/clubs` | Lists clubs. In the new server, only verified ones unless `?verified=all`. | ✅ | [Built](internal/clubs/list.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
-| 🔴 | POST | `/clubs` | Creates a club (with no owner). | ✅ | | Now | 4 | [clubs.md](endpoints/clubs.md#-post-clubs) |
+| 🔴 | POST | `/clubs` | Creates a club (with no owner). In the new server, the caller becomes its owner. | ✅ | [Built](internal/clubs/create.go) | Now | 6 | [clubs.md](endpoints/clubs.md#-post-clubs) |
 | 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | [Built](internal/clubs/get.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
 | 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
 | **Memberships** | | | | | | | | |

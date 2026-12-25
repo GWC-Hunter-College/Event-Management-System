@@ -62,7 +62,7 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
 | [`GET /clubs`](endpoints/clubs.md#-get-clubs) | [`internal/clubs/list.go`](internal/clubs/list.go) | `database/queries/clubs/list/` | Built. |
-| [`POST /clubs`](endpoints/clubs.md#-post-clubs) | `internal/clubs/` | `database/queries/clubs/create/` | Yes, after extracting the HTTP/JWT and database adapters. |
+| [`POST /clubs`](endpoints/clubs.md#-post-clubs) | [`internal/clubs/create.go`](internal/clubs/create.go) | `database/queries/clubs/create/` | Built. |
 | [`GET /clubs/{clubId}`](endpoints/clubs.md#-get-clubsclubid) | [`internal/clubs/get.go`](internal/clubs/get.go) | `database/queries/clubs/get/` | Built. |
 | [`PATCH /clubs/{clubId}`](endpoints/clubs.md#-patch-clubsclubid) | `internal/clubs/` | `database/queries/clubs/update/` and `database/queries/clubs/tags/replace/` ([query group 30](../database/README.md#30-club-update)). | N/A until built. |
 | [`POST /clubs/{clubId}/members/me`](endpoints/memberships.md#-post-clubsclubidmembersme) | [`internal/memberships/memberships.go`](internal/memberships/memberships.go) | `database/queries/clubs/members/create/` | Built. |

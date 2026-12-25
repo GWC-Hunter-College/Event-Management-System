@@ -68,6 +68,12 @@ func (f Field[T]) Read(name string, problems *Problems) (value T, sent bool) {
 	return f.value, f.sent
 }
 
+// How many characters the two kinds of text column hold.
+const (
+	MaxLine = 255       // a VARCHAR(255)
+	MaxText = 65535 / 4 // a TEXT has 65,535 bytes, and a character takes up to 4
+)
+
 // ReadText is Read for text. It trims the space around it, and returns nil when that
 // leaves nothing. The limit is in characters.
 func ReadText(f Field[string], name string, limit int, problems *Problems) (text *string, sent bool) {

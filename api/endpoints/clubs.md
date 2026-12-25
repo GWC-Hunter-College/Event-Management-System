@@ -142,7 +142,14 @@ Creates a club and its `club_info` row in one transaction (`ExecInsertQuery`). T
 - **Writes:** `clubs`, `club_info`, the tags, and an owner membership for the caller (`role = 'owner'`), in one transaction.
 - **Errors:** as today, plus `409` for a duplicate name instead of `500`.
 
-**Queries** (4; all in one transaction): 1. [`clubs/create/INSERT_club.sql`](../../database/queries/clubs/create/INSERT_club.sql) (write, duplicate name `409`) → 2. [`clubs/create/INSERT_club_info.sql`](../../database/queries/clubs/create/INSERT_club_info.sql) (write) → 3. [`clubs/create/INSERT_club_owner.sql`](../../database/queries/clubs/create/INSERT_club_owner.sql) (write, the caller) → 4. [`clubs/tags/replace/INSERT_club_tag.sql`](../../database/queries/clubs/tags/replace/INSERT_club_tag.sql) (write, once per topic, `slot` = position + 1; an unknown topic or a fourth is `400`)
+**In the new server:** built, `Create` in [`internal/clubs/create.go`](../internal/clubs/create.go), to the proposal. The rules for each field, where a `400` lists every problem at once:
+
+- `name` is required. The space around it is trimmed. Two names that differ only in case or accents count as the same one (`409`).
+- `description` and `website_url` are optional, and blank text or `null` means none. `website_url` has to start with `http://` or `https://`.
+- `name` and `website_url` hold up to 255 characters, and `description` up to 16,383.
+- `tags` can't have the same topic twice. Their order is kept.
+
+**Queries** (6; all in one transaction): 1. [`clubs/create/INSERT_club.sql`](../../database/queries/clubs/create/INSERT_club.sql) (write, duplicate name `409`) → 2. [`clubs/create/INSERT_club_info.sql`](../../database/queries/clubs/create/INSERT_club_info.sql) (write) → 3. [`clubs/create/INSERT_club_owner.sql`](../../database/queries/clubs/create/INSERT_club_owner.sql) (write, the caller) → 4. [`clubs/tags/replace/INSERT_club_tag.sql`](../../database/queries/clubs/tags/replace/INSERT_club_tag.sql) (write, once per topic, `slot` = position + 1; an unknown topic or a fourth is `400`) → 5. [`audit/create/SELECT_actor_role.sql`](../../database/queries/audit/create/SELECT_actor_role.sql) (read, the caller's role, for the history) → 6. [`audit/create/INSERT_audit_entry.sql`](../../database/queries/audit/create/INSERT_audit_entry.sql) (write, the [edit history](../../database/README.md#33-edit-history))
 
 **Code:** route [`club_routes.go`](../../infrastructure/legacy/gateway/routes/club_routes.go) · handler [`clubs/post/post.go`](../../infrastructure/legacy/lambda/api/clubs/post/post.go) · SQL [`clubs/INSERT_club.sql`](../../infrastructure/legacy/utils/query_client/queries/clubs/INSERT_club.sql) and [`clubs/INSERT_club_info.sql`](../../infrastructure/legacy/utils/query_client/queries/clubs/INSERT_club_info.sql) · [query group 7](../../database/README.md#7-club-creation)
 

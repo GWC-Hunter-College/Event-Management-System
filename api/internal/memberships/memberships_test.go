@@ -3,7 +3,6 @@ package memberships_test
 import (
 	"fmt"
 	"reflect"
-	"sync"
 	"testing"
 
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/apitest"
@@ -78,30 +77,11 @@ func TestLeave(t *testing.T) {
 	api.Send(apitest.Li, "DELETE", "/clubs/cs/members/me", "").WantError(400, "clubId must be a positive integer")
 }
 
-// atOnce sends a request from each student at the same moment, and counts the statuses.
-func atOnce(api *apitest.API, method, path string, students []string) map[int]int {
-	api.Helper()
-	statuses := map[int]int{}
-	var mu sync.Mutex
-	var wait sync.WaitGroup
-	for _, student := range students {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			response := api.Send(student, method, path, "")
-			mu.Lock()
-			defer mu.Unlock()
-			statuses[response.Status]++
-		}()
-	}
-	wait.Wait()
-	return statuses
-}
-
 func TestLastTwoOwnersLeaveAtOnce(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)
-	got := atOnce(api, "DELETE", "/clubs/3/members/me", []string{apitest.Shohruz, apitest.David})
+	owners := []string{apitest.Shohruz, apitest.David}
+	got := apitest.AtOnce(2, func(i int) apitest.Response { return api.Send(owners[i], "DELETE", "/clubs/3/members/me", "") })
 	if want := map[int]int{200: 1, 403: 1}; !reflect.DeepEqual(got, want) {
 		t.Errorf("statuses = %v, want %v", got, want)
 	}
@@ -111,11 +91,10 @@ func TestLastTwoOwnersLeaveAtOnce(t *testing.T) {
 func TestManyJoinAtOnce(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)
-	students := []string{}
-	for i := range 100 {
-		students = append(students, fmt.Sprintf("abababab-0000-0000-0000-%012d", i))
-	}
-	if got := atOnce(api, "POST", "/clubs/9/members/me", students); !reflect.DeepEqual(got, map[int]int{200: 100}) {
+	got := apitest.AtOnce(100, func(i int) apitest.Response {
+		return api.Send(fmt.Sprintf("abababab-0000-0000-0000-%012d", i), "POST", "/clubs/9/members/me", "")
+	})
+	if !reflect.DeepEqual(got, map[int]int{200: 100}) {
 		t.Errorf("statuses = %v, want 100 times 200", got)
 	}
 	if members := len(roles(api, apitest.Hiking)); members != 101 {

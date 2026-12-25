@@ -198,6 +198,19 @@ func (a *API) SendWith(header http.Header, method, path, body string) Response {
 	return Response{a.TB, method + " " + path, response.StatusCode, response.Header, string(got)}
 }
 
+// AtOnce sends n requests at the same moment, and counts how many got each status.
+func AtOnce(n int, send func(i int) Response) map[int]int {
+	statuses := make(chan int, n)
+	for i := range n {
+		go func() { statuses <- send(i).Status }()
+	}
+	count := map[int]int{}
+	for range n {
+		count[<-statuses]++
+	}
+	return count
+}
+
 // Want checks the status, and that the body holds the same JSON as body.
 func (r Response) Want(status int, body string) {
 	r.Helper()

@@ -12,7 +12,7 @@
 --   Clubs: verified and unverified, with and without a logo, topics, club_info and members.
 --     Hunter CS Club has two owners, every other club one. Hiking Club has no club_info row.
 --   Events: posted past and upcoming, one ongoing, one cancelled, two drafts
---     (one with no location), two multi-club events, one with no description,
+--     (one with no location), three multi-club events, one with no description,
 --     one soft-deleted more than 30 days ago (purgeable, no longer restorable) and one
 --     soft-deleted 3 days ago (restorable).
 --   Images: logos and flyers with alt text, a gallery whose flyer is also in it,

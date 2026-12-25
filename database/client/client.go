@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -131,6 +132,14 @@ func (c *Client) WithTx(ctx context.Context, run func(tx *Tx) error) (err error)
 		return err
 	}
 	return tx.Commit()
+}
+
+// Violates says whether MySQL refused a write because of this constraint: a foreign key,
+// a unique key or a check, by its name in the schema. It turns a refusal into an answer,
+// such as "that name is taken", without a query that asks first.
+func Violates(err error, constraint string) bool {
+	var refused *mysql.MySQLError
+	return errors.As(err, &refused) && strings.Contains(refused.Message, constraint)
 }
 
 func get(ctx context.Context, conn sqlx.QueryerContext, dest any, query Query) error {

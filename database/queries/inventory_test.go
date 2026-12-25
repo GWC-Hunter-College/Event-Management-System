@@ -29,7 +29,7 @@ var migratedQueries = []struct {
 	{"images/create/INSERT_image.sql", 959, "99f3b079b861d64497d6814c51b4ab3956e6a93c8f3b58a10b50264d0cfa35fd", true},
 	{"events/read/SELECT_events.sql", 1696, "cde6612a09386d80dac06de7007e720dd58015b447775791ce229233a623d684", true},
 	{"me/clubs/list/SELECT_student_clubs.sql", 524, "8ac7d54c6257f6b19c25dfeaf0994b8bfa161b1d02d858a6621597f3969d6a6a", true},
-	{"me/events/list/SELECT_student_events.sql", 1855, "de5f4edadee0d2870531ccb85ab34c4cb5a68fa68eee7e9519edfdf26c0741e8", true},
+	{"me/events/list/SELECT_student_events.sql", 2052, "e972944283e864e161cbd1e00c4146127163de2d8a4fb27482a68884bb513244", true},
 	{"me/get/SELECT_student_by_sub.sql", 189, "abe30d5eded05b5bea2162a1e93fcee66b20142bb47e5e0fac8b5833a96ddc47", false},
 	{"students/ensure/EXISTS_student_by_sub.sql", 278, "1c36fc43596da415f30e3e15d88a2659fb02a22761209e88e0b4adc8e82a3a96", false},
 	{"students/ensure/UPSERT_student.sql", 146, "b281775ddf5418ee7d6ed0b744b13740ba917b5072e84f6b01d95ad1462be9fb", false},

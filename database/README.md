@@ -254,6 +254,12 @@ Each fix is in the module's copy only; `infrastructure/legacy` is unchanged.
 | `authorization/clubs/can_manage/IS_student_authorized_club.sql`, `authorization/events/can_manage/IS_student_authorized_event.sql`, `clubs/members/create/INSERT_club_member.sql`, `me/clubs/list/SELECT_student_clubs.sql` | Read or wrote the two role flags, which the baseline replaces with one `role` column ([decision 11](../api/README.md#decisions)) | Read and write `role`. `SELECT_student_clubs.sql` also orders by club name. Parameter orders are unchanged. |
 | `clubs/members/leave/DELETE_club_member.sql` | Refused every owner, and `member_is_owner = FALSE` didn't match `NULL` | Refuses only the club's last owner, counted in the same statement. |
 
+The integration tests ([Running the tests](#running-the-tests)) found these, in new files as well as fixed ones:
+
+| File | Defect | Fix |
+| --- | --- | --- |
+| `me/events/list/SELECT_student_events.sql`, `clubs/members/list/SELECT_club_members.sql`, `clubs/members/update_role/UPDATE_club_member_role.sql` | Failed on every call from the Go client with error 1267, "Illegal mix of collations". They compare a column with a `CAST` parameter in a derived table, which has the connection's collation. The Go driver's default is `utf8mb4_general_ci`, and the tables use `utf8mb4_0900_ai_ci`. The first test run used the `mysql` client, whose default matches the tables. | The comparison names `utf8mb4_0900_ai_ci`, so it works on any `utf8mb4` connection. |
+
 **List parameters** ([proposed](../api/endpoints/events.md#proposed-list-parameters)), shared by the three public lists: `when` is `upcoming` (not ended yet, `end_date > UTC_TIMESTAMP()`, start ascending), `past` (ended, start descending), or `NULL` (start ascending). `startDate` and `endDate` become a half-open UTC range `[start, end)`, and an event matches when it overlaps it: `start_date < end AND (end_date > start OR start_date >= start)`, so a multi-day event that started earlier still shows up. The API converts a date to 00:00 that day in `America/New_York` (for `endDate`, 00:00 the next day, so the whole day is included) and a timestamp with an offset as given, both to UTC ([decision 10](../api/README.md#decisions)). The last clause keeps a zero-length event that starts exactly at the range start. `limit` (default 50, maximum 100) and `page` are validated by the API and passed as `LIMIT` and `OFFSET`. The drafts list takes only `limit` and `page` and orders by `updated_at` descending.
 
 ## Transactions

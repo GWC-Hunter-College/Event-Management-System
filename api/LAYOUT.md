@@ -40,7 +40,7 @@ To follow a request, start at [`internal/server/routes.go`](internal/server/rout
 
 ## Endpoint locations
 
-The Code column links to an endpoint's file once it's built. Until then it names the package it will go in, which may not exist yet. The SQL for every query group except 17 is already at its path in `database/queries/` (30 of 33 groups written, 2 partial; see the [database summary](../database/README.md#query-group-summary)). The Queries column gives directories; the exact files each endpoint runs, in order, are on its **Queries** line in [endpoints/](endpoints/).
+The Code column links to an endpoint's file once it's built. Until then it names the package it will go in, which may not exist yet. The SQL for every query group except 17 is already at its path in `database/queries/` (31 of 34 groups written, 2 partial; see the [database summary](../database/README.md#query-group-summary)). The Queries column gives directories; the exact files each endpoint runs, in order, are on its **Queries** line in [endpoints/](endpoints/).
 
 ### Internal
 

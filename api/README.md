@@ -306,6 +306,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 - [coverage.md](coverage.md): every frontend screen mapped to the endpoints behind it, the frontend/backend contract mismatches and which side should change, and what the API doesn't cover yet.
 - [LAYOUT.md](LAYOUT.md): the `api/` module's directory layout, the module path for each endpoint, and the order its pieces depend on each other.
 - [pdf-coverage.md](pdf-coverage.md): the planning PDF's endpoints compared with the code, item by item.
-- [database/README.md](../database/README.md): the database module, baseline schema, and the 33 query groups the endpoints link to. The schema's diagram source is [`database/docs/schema.dbml`](../database/docs/schema.dbml).
+- [database/README.md](../database/README.md): the database module, baseline schema, and the 34 query groups the endpoints link to. The schema's diagram source is [`database/docs/schema.dbml`](../database/docs/schema.dbml).
 - [Implementation reference](../infrastructure/legacy/docs/api/README.md) and [architecture docs](../infrastructure/legacy/docs/architecture/): the deployed stacks, authentication, and image uploads in more depth.
 - The frontend's [`docs/api.md`](https://github.com/GWC-Hunter-College/Hunter-College-Clubs-Frontend/blob/staging/docs/api.md): what the frontend expects from each endpoint. It differs from the backend in places; [coverage.md](coverage.md#contract-mismatches) lists every difference.

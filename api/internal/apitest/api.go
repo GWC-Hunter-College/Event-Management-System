@@ -208,6 +208,21 @@ func (r Response) WantError(status int, message string) {
 	r.Want(status, string(body))
 }
 
+// WantInvalid checks a refusal that says what's wrong with each field: a field's name,
+// then its message, then the next field's name, and so on.
+func (r Response) WantInvalid(fields ...string) {
+	r.Helper()
+	problems := []web.FieldError{}
+	for i := 0; i < len(fields); i += 2 {
+		problems = append(problems, web.FieldError{Field: fields[i], Message: fields[i+1]})
+	}
+	body, err := json.Marshal(map[string]any{"error": "Validation failed", "errors": problems})
+	if err != nil {
+		r.Fatal(err)
+	}
+	r.Want(http.StatusBadRequest, string(body))
+}
+
 // Read reads the body of a successful response into dest.
 func (r Response) Read(dest any) {
 	r.Helper()

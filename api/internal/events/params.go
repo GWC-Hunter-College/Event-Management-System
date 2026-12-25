@@ -65,12 +65,14 @@ func bound(query url.Values, name string, daysLater int) (*time.Time, error) {
 		bound, err = time.Parse(time.RFC3339, value)
 	}
 	bound = bound.UTC()
-	// The years are the ones a MySQL DATETIME can hold.
-	if err != nil || bound.Year() < 1000 || bound.Year() > 9999 {
+	if err != nil || !storable(bound) {
 		return nil, web.BadRequest("Invalid %s. Use YYYY-MM-DD, or a timestamp with an offset such as 2026-10-01T13:00:00Z.", name)
 	}
 	return &bound, nil
 }
+
+// storable says whether a MySQL DATETIME can hold a UTC time.
+func storable(moment time.Time) bool { return moment.Year() >= 1000 && moment.Year() <= 9999 }
 
 // paging reads limit and page, and returns the limit and the offset. Pages start at 0.
 func paging(query url.Values) (limit, offset int, err error) {

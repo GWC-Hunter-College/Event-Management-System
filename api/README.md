@@ -127,6 +127,7 @@ The table above is the deployed (legacy) schema. In the [baseline schema](../dat
 
 - Success is `200` with `{"message": "...", ...data}`.
 - Failures are `{"error": "..."}` with the endpoint's documented status. A `400` for bad fields adds `"errors": [{"field": "...", "message": "..."}]`.
+- Fields that an endpoint doesn't know are ignored. A body over 1 MB is `413`.
 - A list with nothing in it is `[]`, never `null`.
 - An image is a link that works for about an hour ([image URLs](../database/docs/schema-review.md#i5-from-row-to-url-m6)), so a page shouldn't store it.
 - A `500` says only `Internal server error`. The reason is in the log.
@@ -158,7 +159,7 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |
 | **Club events** | | | | | | | | |
 | 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | [Built](internal/events/list.go) | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
-| 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. | 🟨 | | Now | 5 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
+| 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. In the new server, it can be posted at once. | 🟨 | [Built](internal/events/create.go) | Now | 7 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
 | 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
 | **Events** | | | | | | | | |
 | 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | [Built](internal/events/list.go) | Now | 1 | [events.md](endpoints/events.md#-get-events) |
@@ -276,7 +277,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 - Should the protected event routes be `/auth/events/{eventId}/...` (the revamp) or the current club-scoped media paths? Either way, keep one upload signer.
 - What can `PATCH /auth/events/{eventId}` change (fields, associate clubs), and what are the publish rules? (Concurrent edits are last-write-wins for now, and deleting is a soft delete: [schema decisions](../database/docs/schema-review.md#decisions) 4 and 6.)
 - Where do managers get drafts: from `GET /clubs/{clubId}/events` (what the frontend expects) or a protected `GET /clubs/{clubId}/events/drafts` (the PDF)? [coverage.md](coverage.md#m1-drafts-in-public-lists) recommends the protected route. Which statuses may `GET /auth/events/{eventId}` return?
-- Create-event contract: the frontend sends `status` and omits `timezone` and `associates`; the handler requires both, requires `description`, and always stores `drafted`. [coverage.md](coverage.md#m2-create-event-body-timezone-associates-description) recommends the backend make them optional. (The default status is [decision 1](#decisions).)
 - Member lists: which fields and pagination does `GET /clubs/{clubId}/members` need, may ordinary members see the list at all (without emails, per [decision 6](#decisions)), and is `/eboard` a separate endpoint or a filter on it?
 
 **Clubs**

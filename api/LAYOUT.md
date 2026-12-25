@@ -20,7 +20,7 @@ api/
 └── internal/
     ├── config/          the settings, from environment variables
     ├── server/          the list of routes, and what every request goes through
-    ├── web/             JSON responses and errors
+    ├── web/             JSON: request bodies, responses and errors
     ├── auth/            who is calling: Cognito tokens, and the caller's students row
     ├── storage/         links to image files: the Files interface, and S3 behind it
     ├── audit/           the edit history: who changed a club or an event, and what
@@ -78,7 +78,7 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
 | [`GET /clubs/{clubId}/events`](endpoints/club-events.md#-get-clubsclubidevents) | [`internal/events/list.go`](internal/events/list.go) | `database/queries/clubs/events/list/` | Built. |
-| [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) | `internal/events/` | `database/queries/events/create/`, shared across route adapters. | Partial; validation and orchestration are reusable after the SQL repair, a single transaction, and extracting authorization. |
+| [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) | [`internal/events/create.go`](internal/events/create.go) | `database/queries/events/create/` | Built. |
 | [`GET /clubs/{clubId}/events/drafts`](endpoints/club-events.md#-get-clubsclubideventsdrafts) | `internal/events/` | `database/queries/clubs/events/drafts/`, which fixes the status to `draft` ([query group 21](../database/README.md#21-club-draft-events)). | N/A as an endpoint; the underlying read query is reusable. |
 | [`GET /events`](endpoints/events.md#-get-events) | [`internal/events/list.go`](internal/events/list.go) | `database/queries/events/read/` with a list wrapper. | Built. |
 | [`GET /events/{eventId}`](endpoints/events.md#-get-eventseventid) | [`internal/events/get.go`](internal/events/get.go) | `database/queries/events/read/` with a single-event wrapper. | Built. |

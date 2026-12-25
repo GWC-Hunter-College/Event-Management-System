@@ -30,6 +30,8 @@ api/
     ├── images/          uploading club logos and event flyers
     ├── me/              the endpoints about the signed-in student
     ├── memberships/     joining and leaving a club
+    ├── notifications/   the student's notifications: the list, the badge, marking read, and
+    │                    sending them
     └── apitest/         what the tests share: the whole server on a seeded database,
                          with stand-ins for Cognito and S3
 ```
@@ -40,7 +42,7 @@ To follow a request, start at [`internal/server/routes.go`](internal/server/rout
 
 ## Endpoint locations
 
-The Code column links to an endpoint's file once it's built. Until then it names the package it will go in, which may not exist yet. The SQL for every query group except 17 is already at its path in `database/queries/` (30 of 33 groups written, 2 partial; see the [database summary](../database/README.md#query-group-summary)). The Queries column gives directories; the exact files each endpoint runs, in order, are on its **Queries** line in [endpoints/](endpoints/).
+The Code column links to an endpoint's file once it's built. Until then it names the package it will go in, which may not exist yet. The SQL for every query group except 17 is already at its path in `database/queries/` (31 of 34 groups written, 2 partial; see the [database summary](../database/README.md#query-group-summary)). The Queries column gives directories; the exact files each endpoint runs, in order, are on its **Queries** line in [endpoints/](endpoints/).
 
 ### Internal
 
@@ -48,6 +50,7 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | --- | --- | --- | --- |
 | [🔵 Cognito student sync](endpoints/internal.md#-cognito-student-sync-trigger) | The trigger itself stays outside this module. The first signed-in request does the same job, in [`internal/auth/auth.go`](internal/auth/auth.go). | `database/queries/students/ensure/` | Yes, after extracting Cognito event parsing and the AWS credential/connection adapter. |
 | [🔵 Image metadata write (PDF `POST /images`)](endpoints/internal.md#-image-metadata-write-pdf-post-images) | [`internal/images/images.go`](internal/images/images.go), shared by each confirm. | The shared image insert, inside the route-appropriate confirm transaction. | Built. |
+| [🔵 Notification sender](endpoints/internal.md#-notification-sender) | [`internal/notifications/send.go`](internal/notifications/send.go), for every change that people are told about. | `database/queries/notifications/create/`, inside the transaction that makes the change. | Built. |
 
 ### Me
 
@@ -125,6 +128,15 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | [`DELETE /auth/announcements/{announcementId}`](endpoints/announcements.md#-delete-authannouncementsannouncementid) | `internal/announcements/` | `database/queries/announcements/delete/` | N/A until built. |
 | [`POST /auth/announcements/{announcementId}/restore`](endpoints/announcements.md#-post-authannouncementsannouncementidrestore) | `internal/announcements/` | `database/queries/announcements/restore/` and `database/queries/authorization/announcements/manages_owner_club/` | N/A until built. |
 
+### Notifications
+
+| Endpoint | Code | Queries | Reusable |
+| --- | --- | --- | --- |
+| [`GET /me/notifications`](endpoints/notifications.md#-get-menotifications) | [`internal/notifications/notifications.go`](internal/notifications/notifications.go) | `database/queries/notifications/list/` and `count/` | Built. |
+| [`GET /me/notifications/unread-count`](endpoints/notifications.md#-get-menotificationsunread-count) | [`internal/notifications/notifications.go`](internal/notifications/notifications.go) | `database/queries/notifications/count/` | Built. |
+| [`PATCH /me/notifications/{notificationId}`](endpoints/notifications.md#-patch-menotificationsnotificationid) | [`internal/notifications/notifications.go`](internal/notifications/notifications.go) | `database/queries/notifications/get/`, `update/` and `count/` | Built. |
+| [`POST /me/notifications/read-all`](endpoints/notifications.md#-post-menotificationsread-all) | [`internal/notifications/notifications.go`](internal/notifications/notifications.go) | `database/queries/notifications/update/` and `count/` | Built. |
+
 ### Operational
 
 | Endpoint | Code | Queries | Reusable |
@@ -165,8 +177,9 @@ The pieces depend on each other in this order. Each step needs the ones before i
 3. **Built.** The `/me` reads, and joining and leaving a club.
 4. **Built.** The role checks, then creating and updating events.
 5. **Built.** Creating clubs, and uploading logos and flyers.
-6. The other planned (⬜) routes, each when a screen needs it.
-7. Switching the frontends from the Lambda handlers to this server. `infrastructure/legacy/` stays the working reference until that switch is reviewed.
+6. **Built.** Sending notifications, reading them, and marking them read.
+7. The other planned (⬜) routes, each when a screen needs it.
+8. Switching the frontends from the Lambda handlers to this server. `infrastructure/legacy/` stays the working reference until that switch is reviewed.
 
 The product and design decisions still open are listed under [Open questions](README.md#open-questions).
 

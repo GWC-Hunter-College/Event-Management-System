@@ -59,6 +59,7 @@ An event's author, or an admin, gets no management rights beyond the linked club
 | [F1](#f1-on-delete-behavior) | No `ON DELETE` actions | The target policy, applied | Admin purge; future club and account deletion |
 | [V1](#v1-read-views) | Every event read repeats the same joins | Views `event_details`, `club_details`, and `announcement_details` | Every club, event, and announcement read |
 | [A1](#a1-announcements) | No announcements | `announcements`, `announcements_to_clubs` | The Announcements tab (Later) |
+| [N1](#n1-notifications) | Nobody hears about anything they don't look for | `notifications` | The notification list and badge (Later) |
 | [H1](#h1-edit-history) | No record of who changed what | `audit_log` | Every write to a club or an event |
 | [H2](#h2-event-tags) | Older design: event tags | Note only | Not covered by the API yet |
 
@@ -329,10 +330,10 @@ The November schema's foreign keys declared no action, so every one was `RESTRIC
 
 | Kind of reference | `ON DELETE` | Foreign keys |
 | --- | --- | --- |
-| Part of its parent | `CASCADE` | `student_info`, `club_info`, `verified_clubs`, `club_tags`, `event_descriptions`, `event_tags`, and the event side of `events_to_clubs` and `event_images` |
-| Attribution | `SET NULL` | `images.fk_uploaded_by`, `events.fk_author_id`, `audit_log.fk_actor_id` |
+| Part of its parent | `CASCADE` | `student_info`, `club_info`, `verified_clubs`, `club_tags`, `event_descriptions`, `event_tags`, the event side of `events_to_clubs` and `event_images`, and `notifications.fk_recipient_id` and `fk_announcement_id` |
+| Attribution | `SET NULL` | `images.fk_uploaded_by`, `events.fk_author_id`, `audit_log.fk_actor_id`, `notifications.fk_actor_id` |
 | Use of a shared file | `RESTRICT` (the in-use check I4 relies on) | `clubs.fk_logo_id`, `events.fk_thumbnail_id`, `event_images.fk_image_id` |
-| Membership and ownership | `RESTRICT` until club and account deletion are designed | `club_members`, `admins`, the club side of `events_to_clubs`, `images.fk_club_id` |
+| Membership and ownership | `RESTRICT` until club and account deletion are designed | `club_members`, `admins`, the club side of `events_to_clubs`, `images.fk_club_id`, `notifications.fk_club_id` |
 
 The event-side cascades are what let the purge hard-delete an event with one `DELETE`. Nothing deletes a student or a club yet, so `RESTRICT` turns a stray manual `DELETE` into an error instead of silent loss.
 
@@ -358,6 +359,19 @@ Added after the review, for the club page's Announcements tab (Later). Modelled 
 - **`announcements_to_clubs`:** `(fk_announcement_id, fk_club_id, club_is_announcement_owner)`, with the same one-owner functional index as `events_to_clubs` (M3), so one announcement can belong to several clubs (HunterHacks for the CS clubs). The announcement side cascades on delete, so the purge removes the links with it; the club side is `RESTRICT` (F1).
 - **Room to grow:** no images or tags yet. A flyer would be a nullable `fk_thumbnail_id` to `images`, a gallery an `announcement_images` link table, and tags an `announcement_tags` table, each exactly like its event counterpart. The purge would then release images the way `UPDATE_images_of_purgeable_events.sql` does.
 - **`posted_at`:** set when a draft is posted (`UPDATE_announcement_status_posted.sql`), or at creation when an announcement is created as posted. Posted lists are ordered by it, newest first, so a draft written long before it's posted lists by when it went out. `CHECK ((status = 'posted') = (posted_at IS NOT NULL))` keeps the two in step; there's no way back to `draft`, so it never needs clearing. A soft delete and restore leave it unchanged.
+
+## Notifications
+
+### N1. Notifications
+
+Added in December 2026. The full design, with what may come later (email, and grouping similar ones), is in `docs/proposals/notifications.md` on the `docs/feature-proposals` branch. This is its first phase: a list and a badge inside the site, and nothing sent by email.
+
+- **One row for each person told.** Posting an announcement to a club of 60 writes 60 rows, with one `INSERT … SELECT` from `club_members`. The alternative, one row for each announcement, would still need a row per student for what they've read, and someone who joins later would "receive" all the old ones.
+- **A row points at what it's about, and copies nothing.** The API builds the text when the list is read, so an edited title is right at once. Deleting an announcement hides its notifications, a restore brings them back, and the purge deletes them with it (`ON DELETE CASCADE`).
+- **One column for each kind of thing.** `fk_announcement_id` is the only one so far. A later kind adds its own column, and each row sets exactly one of them. Real foreign keys are what make the cascade work. An id with a type next to it couldn't have one.
+- **`type` isn't an ENUM.** It's a key from the API's own list, like `images.purpose`: a new type needs new code anyway.
+- **`read_at`** is `NULL` until the student reads it. Nothing records that it was only seen.
+- **Indexes:** `(fk_recipient_id, id)` for the list, newest first, and `(fk_recipient_id, read_at)` for the badge.
 
 ## Older designs
 
@@ -388,7 +402,7 @@ The July 2025 schema ([`history/07_11_2025_create_core_tables_up.sql`](../migrat
 
 [`2026_09_29_baseline_up.sql`](../migrations/schema/2026_09_29_baseline_up.sql) creates every table, loads the six topics, and creates the three views. `clubs.fk_logo_id` and `images.fk_club_id` form a cycle, so `images` is created first and its foreign key to `clubs` is added with one `ALTER` after `clubs` exists. [`_down.sql`](../migrations/schema/2026_09_29_baseline_down.sql) drops the views, drops that foreign key, and drops every table, children first. It destroys all data and is only for rebuilding a local or test database.
 
-The seed, [`seed/2026_09_29_baseline_seed.sql`](../migrations/seed/2026_09_29_baseline_seed.sql), is development data. It uses explicit ids and times relative to the day it's loaded, so it always has past, ongoing, and upcoming events. It covers drafts (one with no location), a cancelled event, multi-club events, an event with no description, an event soft-deleted 3 days ago (restorable) and one 45 days ago (purgeable), a flyer that's also in its gallery, one photo in two galleries, soft-deleted images, a club with no `club_info`, a club with two owners, a student with a `NULL` email, and announcements: posted, a draft with no body, one shared by three clubs, one soft-deleted 5 days ago, and one 40 days ago. The edit history has one entry of each kind the API writes first.
+The seed, [`seed/2026_09_29_baseline_seed.sql`](../migrations/seed/2026_09_29_baseline_seed.sql), is development data. It uses explicit ids and times relative to the day it's loaded, so it always has past, ongoing, and upcoming events. It covers drafts (one with no location), a cancelled event, multi-club events, an event with no description, an event soft-deleted 3 days ago (restorable) and one 45 days ago (purgeable), a flyer that's also in its gallery, one photo in two galleries, soft-deleted images, a club with no `club_info`, a club with two owners, a student with a `NULL` email, and announcements: posted, a draft with no body, one shared by three clubs, one soft-deleted 5 days ago, and one 40 days ago. The edit history has one entry of each kind the API writes first, and the notifications are the ones those announcements sent.
 
 ### How it was tested
 

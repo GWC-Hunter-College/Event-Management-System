@@ -118,6 +118,30 @@ The PDF's internal function for storing an image's metadata after it's uploaded 
 
 **Plan:** PDF "Endpoints Revamp", p. 19 · [query group 15](../../database/README.md#15-event-image-metadata-confirmation)
 
+## 🔵 Notification sender
+
+Tells students about a change, by adding a [notification](notifications.md) for each of them. This is the proposal's `Notify`.
+
+**Called by:** nothing yet. An endpoint whose change people should hear about calls it inside the transaction that makes the change, after its own writes and before the history entry. So nobody hears about a change that was undone, and none is saved without its notifications.
+
+**Input:** one of the message types in [`send.go`](../internal/notifications/send.go), with what it's about, the club it's from, the student who caused it, and the clubs whose members are told:
+
+```go
+notifications.Send(ctx, tx, notifications.AnnouncementPosted{
+	AnnouncementID: 7, ClubID: 3, ActorID: caller.ID, ClubIDs: []int{3, 2},
+})
+```
+
+**Does:** adds one row for each member of those clubs, in one statement. Someone in several of them gets one, and the student who caused it gets none.
+
+**Status:** ⬜ Not in the deployed backend.
+
+**In the new server:** built, `Send` in [`internal/notifications/send.go`](../internal/notifications/send.go).
+
+**Queries** (1): 1. [`notifications/create/INSERT_notifications.sql`](../../database/queries/notifications/create/INSERT_notifications.sql) (write)
+
+**Plan:** [query group 34](../../database/README.md#34-notifications)
+
 ## Shared helpers
 
 | Helper | What it does | Used by |

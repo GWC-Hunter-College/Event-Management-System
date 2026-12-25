@@ -16,7 +16,7 @@ var queryTests = func() map[string]func(*testDB) {
 	all := map[string]func(*testDB){}
 	for _, group := range []map[string]func(*testDB){
 		studentQueryTests, authorizationQueryTests, adminQueryTests, clubQueryTests,
-		eventQueryTests, announcementQueryTests, imageQueryTests, auditQueryTests,
+		eventQueryTests, announcementQueryTests, imageQueryTests, auditQueryTests, notificationQueryTests,
 	} {
 		maps.Copy(all, group)
 	}

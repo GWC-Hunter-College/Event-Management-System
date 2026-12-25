@@ -9,6 +9,7 @@ import (
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/images"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/me"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/memberships"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/notifications"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 )
 
@@ -27,12 +28,17 @@ func routes(deps Deps) []route {
 	images := images.Endpoints{DB: deps.DB, Files: deps.Files}
 	me := me.Endpoints{DB: deps.DB, Files: deps.Files}
 	memberships := memberships.Endpoints{DB: deps.DB}
+	notifications := notifications.Endpoints{DB: deps.DB, Files: deps.Files}
 	return []route{
 		{"GET /health", health},
 
 		{"GET /me", signedIn(me.Get)},
 		{"GET /me/clubs", signedIn(me.Clubs)},
 		{"GET /me/events", signedIn(me.Events)},
+		{"GET /me/notifications", signedIn(notifications.List)},
+		{"GET /me/notifications/unread-count", signedIn(notifications.UnreadCount)},
+		{"PATCH /me/notifications/{notificationId}", signedIn(notifications.Mark)},
+		{"POST /me/notifications/read-all", signedIn(notifications.MarkAll)},
 
 		{"GET /clubs", clubs.List},
 		{"POST /clubs", signedIn(clubs.Create)},

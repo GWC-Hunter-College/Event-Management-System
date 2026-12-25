@@ -266,6 +266,35 @@ CREATE TABLE `audit_log` (
   CONSTRAINT `fk_audit_log_actor` FOREIGN KEY (`fk_actor_id`) REFERENCES `students` (`id`) ON DELETE SET NULL
 );
 
+-- Notifications: one row for each student who is told about something. type is a key the
+-- API knows, such as announcement.posted. It isn't constrained, like images.purpose,
+-- because a new type needs new code anyway.
+--   Exactly one of the columns that point at what it's about is set, chosen by type. So
+--   far there is one, fk_announcement_id. Nothing copies a title: the API builds the text
+--   when it's read, from what the row points at. Purging that deletes the notification.
+--   fk_club_id is the club it's from. fk_actor_id is the student who caused it.
+--   read_at is NULL until the student has read it.
+CREATE TABLE `notifications` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `fk_recipient_id` CHAR(36) NOT NULL,
+  `type` VARCHAR(40) NOT NULL,
+  `fk_club_id` INT NULL,
+  `fk_actor_id` CHAR(36) NULL,
+  `fk_announcement_id` INT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `read_at` TIMESTAMP NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_notifications_recipient` (`fk_recipient_id`, `id`),
+  KEY `idx_notifications_recipient_unread` (`fk_recipient_id`, `read_at`),
+  KEY `idx_notifications_club` (`fk_club_id`),
+  KEY `idx_notifications_actor` (`fk_actor_id`),
+  KEY `idx_notifications_announcement` (`fk_announcement_id`),
+  CONSTRAINT `fk_notifications_recipient` FOREIGN KEY (`fk_recipient_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_notifications_club` FOREIGN KEY (`fk_club_id`) REFERENCES `clubs` (`id`),
+  CONSTRAINT `fk_notifications_actor` FOREIGN KEY (`fk_actor_id`) REFERENCES `students` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_notifications_announcement` FOREIGN KEY (`fk_announcement_id`) REFERENCES `announcements` (`id`) ON DELETE CASCADE
+);
+
 -- event_details: one row per event that isn't soft-deleted, with everything the
 -- event object needs. Every event read selects from it, so the soft-delete filter
 -- and the flyer, description, photo count and club columns are written once.

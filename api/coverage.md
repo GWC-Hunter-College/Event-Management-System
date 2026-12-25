@@ -169,6 +169,7 @@ The endpoint work the existing UI is waiting on, in the order the screens depend
 | --- | --- | --- | --- | --- |
 | Signed-in email in the user menu | — | — | | Read from the OIDC ID-token profile. [`GET /me`](endpoints/me.md#-get-me) isn't called. |
 | Sign in and sign out | — | — | | Cognito Hosted UI through `react-oidc-context`. |
+| Notifications: a bell with the unread count, the latest ones, and "Mark all as read" | [`GET /me/notifications`](endpoints/notifications.md#-get-menotifications), [`GET /me/notifications/unread-count`](endpoints/notifications.md#-get-menotificationsunread-count), [`PATCH /me/notifications/{notificationId}`](endpoints/notifications.md#-patch-menotificationsnotificationid), [`POST /me/notifications/read-all`](endpoints/notifications.md#-post-menotificationsread-all) | ⬜ | Later | No UI yet. The bells on the Club page are for event reminders and announcements, both SOON. |
 
 ## Contract mismatches
 
@@ -276,6 +277,8 @@ Changes the frontend needs to match the proposed contracts and the [decisions](R
 | The New club form says that a logo can be added once the club is verified, instead of taking one. The New event form does the same for the flyer when the hosting club isn't verified. Adding a logo later needs a screen, such as an edit-club page. | `src/pages/ClubForm.tsx`, `src/pages/EventForm.tsx` | Decision 19: the upload would be a `403`. |
 | Unknown statuses aren't mapped to `draft`. | `src/types/events.ts` (`fromJsonEvent`) | M10. |
 
+The notifications need a new part in the app shell rather than a change: a bell with the unread count and a panel with the list ([what it needs](endpoints/notifications.md)).
+
 ## GWC website
 
 [GWC-Website](https://github.com/GWC-Hunter-College/GWC-Website) makes no API calls. Its Events page is a "Work in Progress" placeholder; the preserved design (`src/pages/events/eventsData.ts`) shows one featured event's title, schedule, and RSVP link. It needs public reads for one club:
@@ -302,6 +305,7 @@ The proposals above, and recording who changes what, needed these schema changes
 | `images.alt_text` ([decision 4](README.md#decisions)) | M11 | Now |
 | `topics` and `club_tags (fk_club_id, slot, tag)`: lowercase topic keys, at most 3 per club, enforced by the database ([decision 5](README.md#decisions)) | M13 | Now |
 | `audit_log`: who changed a club or an event, when, and the fields before and after | [Edit history](../database/README.md#33-edit-history), recorded from the first write endpoint on | Now |
+| `notifications`: one row for each student told about something, and when they read it | [Notifications](endpoints/notifications.md) | Later |
 
 The queries these proposals need, including member count, club topics, club update, the event update, the drafts list, the thumbnail confirms, and creator ownership, are in [database/queries](../database/README.md#directory-layout).
 

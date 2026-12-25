@@ -206,4 +206,4 @@ Restores an announcement deleted less than 30 days ago, as [event restore](event
 
 ## Future work
 
-- Notifying members when an announcement is posted (email or push). Not now: it depends on a notification system, which the bulletin board needs too. See the [open questions](../README.md#open-questions).
+- Notifying members when an announcement is posted. The [sender](internal.md#-notification-sender) has a message for it, `AnnouncementPosted`, and the endpoint that posts one has to send it. The proposal tells the members of the club that owns it, and of an associate club only if the author is on its e-board.

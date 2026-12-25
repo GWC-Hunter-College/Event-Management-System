@@ -243,6 +243,11 @@ func TestSeed(t *testing.T) {
 			db.migrateUp()
 			db.seed()
 			const live = "events e WHERE e.deleted_at IS NULL AND "
+			// Whoever a posted announcement was for: the members of its club, but not its author.
+			const told = `(SELECT a.id, a.fk_author_id, a.posted_at, m.fk_club_id, m.fk_student_id FROM announcements a
+				JOIN announcements_to_clubs o ON o.fk_announcement_id = a.id AND o.club_is_announcement_owner
+				JOIN club_members m ON m.fk_club_id = o.fk_club_id AND m.fk_student_id <> a.fk_author_id
+				WHERE a.status = 'posted') told`
 			for _, fact := range []struct {
 				what, from string
 				want       int
@@ -282,6 +287,17 @@ func TestSeed(t *testing.T) {
 				{"created events in the history", "audit_log WHERE action = 'created' AND old_values IS NULL AND new_values IS NOT NULL", 1},
 				{"deleted events in the history", "audit_log WHERE action = 'deleted' AND old_values IS NULL AND new_values IS NULL", 1},
 				{"changes in the history", "audit_log WHERE action IN ('updated', 'cancelled') AND JSON_KEYS(old_values) = JSON_KEYS(new_values)", 4},
+				{"notifications", "notifications", 14},
+				{"members who should have one", told, 14},
+				{"members who should have one and don't", told + ` LEFT JOIN notifications n
+					ON n.fk_recipient_id = told.fk_student_id AND n.fk_announcement_id = told.id AND n.type = 'announcement.posted'
+					AND n.fk_club_id = told.fk_club_id AND n.fk_actor_id = told.fk_author_id
+					AND ABS(TIMESTAMPDIFF(SECOND, n.created_at, told.posted_at)) < 600
+					WHERE n.id IS NULL`, 0},
+				{"read notifications", "notifications WHERE read_at > created_at", 2},
+				{"unread notifications", "notifications WHERE read_at IS NULL", 12},
+				{"notifications about a deleted announcement", "notifications n JOIN announcements a ON a.id = n.fk_announcement_id WHERE a.deleted_at IS NOT NULL", 2},
+				{"notifications out of order", "notifications a JOIN notifications b ON b.id > a.id AND b.created_at < a.created_at", 0},
 				{"history entries by someone without that role", "audit_log a WHERE NOT EXISTS (SELECT 1 FROM club_members m WHERE m.fk_student_id = a.fk_actor_id AND m.role = a.actor_role AND m.fk_club_id MEMBER OF (a.club_ids))", 0},
 			} {
 				equal(t, fact.what, db.count(fact.from), fact.want)

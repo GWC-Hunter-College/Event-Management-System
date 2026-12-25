@@ -20,6 +20,8 @@ import (
 //go:embed authorization/clubs/is_verified/*.sql authorization/events/is_host_verified/*.sql
 //go:embed authorization/events/can_manage/*.sql authorization/events/manages_owner_club/*.sql authorization/admins/is_admin/*.sql
 //go:embed audit/create/*.sql
+//go:embed notifications/list/*.sql notifications/count/*.sql notifications/get/*.sql
+//go:embed notifications/update/*.sql notifications/create/*.sql
 //go:embed admins/list/*.sql admins/get/*.sql admins/create/*.sql admins/delete/*.sql
 //go:embed clubs/announcements/list/*.sql clubs/announcements/drafts/*.sql
 //go:embed announcements/read/*.sql announcements/create/*.sql announcements/update/*.sql

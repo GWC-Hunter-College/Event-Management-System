@@ -182,6 +182,11 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | PATCH | `/auth/announcements/{announcementId}` | Edits an announcement, or posts a draft (`draft → posted` only). | ⬜ | | Later | 7 | [announcements.md](endpoints/announcements.md#-patch-authannouncementsannouncementid) |
 | 🔴 | DELETE | `/auth/announcements/{announcementId}` | Deletes an announcement (soft delete). | ⬜ | | Later | 2 | [announcements.md](endpoints/announcements.md#-delete-authannouncementsannouncementid) |
 | 🔴 | POST | `/auth/announcements/{announcementId}/restore` | Restores an announcement deleted less than 30 days ago. | ⬜ | | Later | 5 | [announcements.md](endpoints/announcements.md#-post-authannouncementsannouncementidrestore) |
+| **Notifications** (Proposed; not in the PDF) | | | | | | | | |
+| 🔴 | GET | `/me/notifications` | Lists the caller's notifications, newest first. | ⬜ | [Built](internal/notifications/notifications.go) | Later | 2 | [notifications.md](endpoints/notifications.md#-get-menotifications) |
+| 🔴 | GET | `/me/notifications/unread-count` | Counts the unread ones, for a badge. | ⬜ | [Built](internal/notifications/notifications.go) | Later | 1 | [notifications.md](endpoints/notifications.md#-get-menotificationsunread-count) |
+| 🔴 | PATCH | `/me/notifications/{notificationId}` | Marks one read or unread. | ⬜ | [Built](internal/notifications/notifications.go) | Later | 3 | [notifications.md](endpoints/notifications.md#-patch-menotificationsnotificationid) |
+| 🔴 | POST | `/me/notifications/read-all` | Marks all of them read. | ⬜ | [Built](internal/notifications/notifications.go) | Later | 2 | [notifications.md](endpoints/notifications.md#-post-menotificationsread-all) |
 | **Images** | | | | | | | | |
 | 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. In the new server, only for a verified club's e-board and owners. | ✅ | [Built](internal/images/logo.go) | Now | 3 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
 | 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | [Built](internal/images/logo.go) | Now | 9 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
@@ -207,12 +212,13 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No deployed handler calls it. | 🟨 | [Built](internal/events/events.go) | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
 | 🔵 | function | Admin check | Is the caller an admin? | ⬜ | | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
 | 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | [Built](internal/images/images.go) | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
+| 🔵 | function | Notification sender | Tells students about a change, in the transaction that makes it. | ⬜ | [Built](internal/notifications/send.go) | Later | 1 | [internal.md](endpoints/internal.md#-notification-sender) |
 | **Operational** | | | | | | | | |
 | 🟢 | GET | `/health` | Liveness check; returns a fixed greeting. | ✅ | [Built](internal/server/routes.go) | — | 0 | [operational.md](endpoints/operational.md#-get-health) |
 | 🟢 | GET | `/database/test` | Database connectivity check. Dormant: neither API registers it. | 🟨 | | — | 0 | [operational.md](endpoints/operational.md#-get-databasetest) |
 
 
-**Totals:** 51 HTTP endpoints and 6 internal functions. `gateway/routes` registers 19 of the endpoints: 18 are deployed on both the dev and prod APIs (12 🟢 and 6 🔴; 14 ✅ and 4 🟨), and `GET /database/test` is dormant. The other 32 endpoints are planned: 21 from the PDF, 1 proposed from the frontend, 2 from the [decisions](#decisions) (restore and purge), and 8 for [announcements](endpoints/announcements.md), for the club page's Announcements tab. By frontend need: 22 endpoints and functions are **Now**, 30 are **Later**, and 5 are **—**.
+**Totals:** 55 HTTP endpoints and 7 internal functions. `gateway/routes` registers 19 of the endpoints: 18 are deployed on both the dev and prod APIs (12 🟢 and 6 🔴; 14 ✅ and 4 🟨), and `GET /database/test` is dormant. The other 36 endpoints are planned: 21 from the PDF, 1 proposed from the frontend, 2 from the [decisions](#decisions) (restore and purge), 8 for [announcements](endpoints/announcements.md), for the club page's Announcements tab, and 4 for [notifications](endpoints/notifications.md). By frontend need: 22 endpoints and functions are **Now**, 35 are **Later**, and 5 are **—**.
 
 **Preflight routes:** `POST /clubs/{clubId}/events/{eventId}/thumbnails`, `.../images`, and `.../images/confirm` also register `OPTIONS` against the same Lambda for CORS preflight. Those aren't separate endpoints.
 
@@ -235,7 +241,7 @@ An item-by-item comparison of the PDF's 35-item "Endpoints Revamp" with the code
 
 ## Decisions
 
-Product decisions. 1–12 were taken on 2026-09-29, and 13–19 in December 2026. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
+Product decisions. 1–12 were taken on 2026-09-29, and 13–20 in December 2026. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
 
 1. **Default event status.** When the create-event body omits `status`, the event is created as a draft. The design-mode mock, which defaults to `posted`, changes to match.
 2. **Status transitions.** Statuses are `draft`, `posted`, and `cancelled`: the life of an event that still exists. Allowed: `draft → posted`, `posted → cancelled`, and `cancelled → posted`. Nothing goes back to `draft`. There's no `archived` status. [`DELETE /auth/events/{eventId}`](endpoints/event-management.md#-delete-autheventseventid) soft-deletes an event in any status: it sets `deleted_at`, and every read skips the event from then on. It can be restored for 30 days (decision 9), and after that an admin's purge removes it for good (decision 8). Updated 2026-09-29 by the [schema decisions](../database/docs/schema-review.md#decisions). See [Event status](endpoints/events.md#event-status).
@@ -262,6 +268,7 @@ Product decisions. 1–12 were taken on 2026-09-29, and 13–19 in December 2026
     - Club objects keep their `verified` field, so the frontend can show a badge.
 18. **An uploaded image can have up to 5 MB.** The form sends the file's size with its request for an upload link, and the link works only for a file of that size. See [how image uploads work](endpoints/images.md#how-image-uploads-work).
 19. **Only verified clubs can upload images.** For an event's flyer, it's the event's host club that has to be verified. Anyone else gets a `403` that says so. A club that stops being verified keeps the images it has.
+20. **Notifications stay inside the site.** A student sees them there, and nothing is sent by email or push. See [notifications](endpoints/notifications.md).
 
 ## Open questions
 
@@ -294,7 +301,7 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Future work**
 
-- Notifications: should posting an [announcement](endpoints/announcements.md) notify members (email or push)? Not now. It depends on a notification system, which the club bulletin board (the Board tab) also needs, so both wait for it.
+- [Notifications](endpoints/notifications.md): how long should they be kept? Nothing deletes old ones yet. The proposal suggests that an admin's [purge](endpoints/admins.md#-post-adminspurge) takes read ones after 180 days, and the rest after a year.
 
 **Infrastructure**
 
@@ -306,6 +313,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 - [coverage.md](coverage.md): every frontend screen mapped to the endpoints behind it, the frontend/backend contract mismatches and which side should change, and what the API doesn't cover yet.
 - [LAYOUT.md](LAYOUT.md): the `api/` module's directory layout, the module path for each endpoint, and the order its pieces depend on each other.
 - [pdf-coverage.md](pdf-coverage.md): the planning PDF's endpoints compared with the code, item by item.
-- [database/README.md](../database/README.md): the database module, baseline schema, and the 33 query groups the endpoints link to. The schema's diagram source is [`database/docs/schema.dbml`](../database/docs/schema.dbml).
+- [database/README.md](../database/README.md): the database module, baseline schema, and the 34 query groups the endpoints link to. The schema's diagram source is [`database/docs/schema.dbml`](../database/docs/schema.dbml).
 - [Implementation reference](../infrastructure/legacy/docs/api/README.md) and [architecture docs](../infrastructure/legacy/docs/architecture/): the deployed stacks, authentication, and image uploads in more depth.
 - The frontend's [`docs/api.md`](https://github.com/GWC-Hunter-College/Hunter-College-Clubs-Frontend/blob/staging/docs/api.md): what the frontend expects from each endpoint. It differs from the backend in places; [coverage.md](coverage.md#contract-mismatches) lists every difference.

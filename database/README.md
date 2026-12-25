@@ -421,6 +421,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 **Status:** ✅ · **Endpoints:** 🟢 [`GET /clubs`](../api/endpoints/clubs.md#-get-clubs).
 **Files:** `clubs/list/SELECT_clubs.sql` (fixed): the proposed club object's columns, ordered by name.
+**Notes:** The API lists verified clubs only, unless it's asked for `verified=all` ([decision 17](../api/README.md#decisions)).
 
 ### 6. Club detail
 
@@ -452,6 +453,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 **Status:** ✅ · **Endpoints:** 🟢 [`GET /events`](../api/endpoints/events.md#-get-events), 🟢 [`GET /events/{eventId}`](../api/endpoints/events.md#-get-eventseventid).
 **Files:** `events/read/SELECT_events.sql` (fixed), `SELECT_event.sql`, `SELECT_event_status.sql`, and `events/images/list/SELECT_event_images.sql` for the detail's `images`.
+**Notes:** `SELECT_events.sql` takes a verified-only flag, like the club list. It tests the owning club, not co-hosts, so an event with no owning club only shows up with `verified=all`. `SELECT_event.sql` doesn't have the flag: an unverified club's event pages open by direct link.
 
 ### 12. Create event draft
 

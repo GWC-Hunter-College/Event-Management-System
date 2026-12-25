@@ -417,7 +417,7 @@ func TestDeleteAndRestoreEvent(t *testing.T) {
 	const id = hackathon
 	equal(t, "delete", db.run("events/delete/UPDATE_event_soft_delete.sql", id), int64(1))
 	for what, ids := range map[string][]int{
-		"GET /events":                  db.eventIDs("events/read/SELECT_events.sql", nil, day(12, 0, 0), nil, 50, 0),
+		"GET /events":                  db.eventIDs("events/read/SELECT_events.sql", false, nil, day(12, 0, 0), nil, 50, 0),
 		"GET /events/{eventId}":        db.eventIDs("events/read/SELECT_event.sql", id, true),
 		"GET /auth/events/{eventId}":   db.eventIDs("events/read/SELECT_event.sql", id, false),
 		"GET /clubs/{clubId}/events":   db.eventIDs("clubs/events/list/SELECT_club_events.sql", hunterCS, nil, day(12, 0, 0), nil, 50, 0),

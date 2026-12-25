@@ -1,6 +1,6 @@
 -- SELECT_clubs.sql
 -- Does: lists clubs, optionally only verified ones, ordered by name.
--- Used by: GET /clubs and GET /clubs?verified=true
+-- Used by: GET /clubs (TRUE) and GET /clubs?verified=all (FALSE)
 -- Params, in order:
 --   1. verified only: TRUE for verified clubs only, FALSE for every club
 -- Returns: id, name, thumbnail_url (the logo's object key, or NULL), description,

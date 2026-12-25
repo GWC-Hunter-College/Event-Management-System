@@ -115,6 +115,12 @@ Lists carry the flyer (`thumbnailUrl`) and `imageCount`, not the gallery ([decis
 | `limit` | `50` | Counts events, not joined rows. `1`–`100`; anything else is `400` `Invalid limit. Must be between 1 and 100.` |
 | `page` | `0` | As today, counted in events. |
 
+`GET /events` takes one more, because anyone can create a club ([decision 17](../README.md#decisions)). The club and `/me` lists don't take it, and always include unverified clubs' events.
+
+| Query param | Default | Rule |
+| --- | --- | --- |
+| `verified` | `true` | `true`: only events whose **owning** club is verified. A verified co-host doesn't count. `all`: every public event. It needs no sign-in, and never shows drafts or deleted events. Anything else is `400`. |
+
 The Club page needs two calls: `when=upcoming` for its Upcoming section and `when=past` (paging for older semesters) for past events. Home, Events, and My Clubs use `when=upcoming`. `when` is the proposed parameter name; the decision fixes the ordering, not the name.
 
 ## Event status
@@ -179,6 +185,7 @@ No matches returns `200` with `"events": []`.
 
 - Return the [proposed event object](#proposed-event-object), with `posted` and `cancelled` events ([Event status](#event-status)).
 - Take the [proposed list parameters](#proposed-list-parameters): `limit` defaults to 50 (maximum 100) and counts events; `when=upcoming` orders by start ascending, `when=past` descending.
+- Leave out unverified clubs' events unless the request says `verified=all`. Their event pages still open by direct link.
 - Unchanged: access 🟢, no role, and the `{"message", "events"}` envelope. The frontend sends `when=upcoming`.
 
 **Queries** (1): 1. [`events/read/SELECT_events.sql`](../../database/queries/events/read/SELECT_events.sql) (read)

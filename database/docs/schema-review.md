@@ -286,7 +286,7 @@ Two rules the queries enforce, because a `CHECK` can't count rows:
 - **The last owner can't be demoted.** `UPDATE_club_member_role.sql` counts the club's owners in the same statement.
 - **The last owner can't leave.** `DELETE_club_member.sql` does the same. An owner can leave while another owner remains. The deployed legacy SQL refuses every owner.
 
-Both run after `SELECT_club_owners_for_update.sql` locks the club's owner rows, so two owners can't demote each other, or both leave, at once.
+Both run after `SELECT_club_owners_for_update.sql` locks the club and its owner rows, so two owners can't demote each other, or both leave, at once.
 
 **Endpoints:** `DELETE /clubs/{clubId}/members/me`, the club and event role checks, `GET /me/clubs` (Now); `PUT /clubs/{clubId}/members/roles`, the member list (Later).
 

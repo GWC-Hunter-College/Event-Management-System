@@ -21,7 +21,7 @@ var migratedQueries = []struct {
 	{"clubs/get/SELECT_club.sql", 539, "ef6ca31de0eca939b258e8c7abfad25d070dc3d0849b91a8b2c0dbf3c3fc747b", true},
 	{"clubs/list/SELECT_clubs.sql", 590, "2385091f4bf6b36080db0484ae3e9316bcae3d575c1ecca71d4443a27eae3f9f", true},
 	{"clubs/members/create/INSERT_club_member.sql", 731, "3db2268fb21a4d99d8ada037c7ade713641ee78cc4ff62faff0c3b95e151fde6", true},
-	{"clubs/members/leave/DELETE_club_member.sql", 809, "6a6a9616222cb04d0f2fcc68c43b212ece74dc9fb704d977d70d561e38b16745", true},
+	{"clubs/members/leave/DELETE_club_member.sql", 932, "6518ae823c17ca70ad735fe67dfec70b70439e57c2acc26c6f608b991d39486b", true},
 	{"events/create/INSERT_event.sql", 792, "8384888e2354e4aea211398588f8472c1d2d36118f1cae149d9da48012363bd3", true},
 	{"events/create/INSERT_event_club_link.sql", 130, "2a039ddf9368d76e3eb0b70b862977542e266869f91f0ac2738c8042b2ff0591", false},
 	{"events/create/INSERT_event_description.sql", 335, "742da857641ef7c307b5588fb56a3401180b6b2156059f35a29fbf4fe7bbedeb", true},

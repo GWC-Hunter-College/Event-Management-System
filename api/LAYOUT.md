@@ -23,7 +23,9 @@ api/
     ├── web/             JSON responses and errors
     ├── auth/            who is calling: Cognito tokens, and the caller's students row
     ├── storage/         links to image files: the Files interface, and S3 behind it
-    └── apitest/         what the tests share, such as a stand-in user pool
+    ├── clubs/           the club endpoints
+    └── apitest/         what the tests share: the whole server on a seeded database,
+                         with stand-ins for Cognito and S3
 ```
 
 Endpoints get one package per resource, matching the pages in [`endpoints/`](endpoints/), and one file per endpoint. There used to be a tree of route-shaped folders here, such as `clubs/{clubId}/members/join/`. Go can't import a path with `{` in it, and a package per endpoint would only hold one function.
@@ -55,9 +57,9 @@ The Code column links to an endpoint's file once it's built. Until then it names
 
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
-| [`GET /clubs`](endpoints/clubs.md#-get-clubs) | `internal/clubs/` | `database/queries/clubs/list/` | Yes, after extracting the HTTP and database adapters. |
+| [`GET /clubs`](endpoints/clubs.md#-get-clubs) | [`internal/clubs/list.go`](internal/clubs/list.go) | `database/queries/clubs/list/` | Built. |
 | [`POST /clubs`](endpoints/clubs.md#-post-clubs) | `internal/clubs/` | `database/queries/clubs/create/` | Yes, after extracting the HTTP/JWT and database adapters. |
-| [`GET /clubs/{clubId}`](endpoints/clubs.md#-get-clubsclubid) | `internal/clubs/` | `database/queries/clubs/get/` | Yes, after extracting the HTTP and database adapters. |
+| [`GET /clubs/{clubId}`](endpoints/clubs.md#-get-clubsclubid) | [`internal/clubs/get.go`](internal/clubs/get.go) | `database/queries/clubs/get/` | Built. |
 | [`PATCH /clubs/{clubId}`](endpoints/clubs.md#-patch-clubsclubid) | `internal/clubs/` | `database/queries/clubs/update/` and `database/queries/clubs/tags/replace/` ([query group 30](../database/README.md#30-club-update)). | N/A until built. |
 | [`POST /clubs/{clubId}/members/me`](endpoints/memberships.md#-post-clubsclubidmembersme) | `internal/memberships/` | `database/queries/clubs/members/create/`, or a caller-specific wrapper under `join/`. | Yes, after extracting the HTTP/JWT and database adapters. |
 | [`DELETE /clubs/{clubId}/members/me`](endpoints/memberships.md#-delete-clubsclubidmembersme) | `internal/memberships/` | `database/queries/clubs/members/leave/` | Partial; the handler and query logic are reusable once the route's authorizer is fixed. |

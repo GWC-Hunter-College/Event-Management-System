@@ -13,7 +13,7 @@ This file rates each item by how much working code exists for it. That's a diffe
 
 Access markers follow [README.md](README.md#legend). For a route that isn't built, the marker is the design's intent, not a claim that it's deployed.
 
-The ratings describe the deployed code in [`infrastructure/legacy/`](../infrastructure/legacy/). The [database module](../database/README.md) now has SQL for every item except `GET /me/clubs/eboard`, which reuses the `GET /me/clubs` query. That SQL doesn't change a rating, because no route or handler runs it yet; each endpoint's **Queries** line in [endpoints/](endpoints/) links it.
+The ratings describe the deployed code in [`infrastructure/legacy/`](../infrastructure/legacy/). The [database module](../database/README.md) now has SQL for every item except `GET /me/clubs/eboard`, which reuses the `GET /me/clubs` query. That SQL, and the [new server](README.md#endpoints) that runs it, don't change a rating, because neither is deployed yet; each endpoint's **Queries** line in [endpoints/](endpoints/) links it.
 
 ## Sources
 

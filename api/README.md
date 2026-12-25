@@ -73,7 +73,7 @@ curl http://localhost:8080/health
 
 A missing or wrong setting, or a database it can't reach, stops it at once with a message. On `SIGTERM` or Ctrl-C it takes no new requests and gives the ones in progress 20 seconds to finish. It logs JSON lines to standard output, without tokens, query strings, or bodies.
 
-**Tests:** `go test ./...` needs the same throwaway MySQL as the [database tests](../database/README.md#running-the-tests), in `EMS_TEST_MYSQL_DSN`. They send real HTTP requests to the server. Tokens are signed with a key made for the tests, and image links with made-up credentials, so nothing calls AWS.
+**Tests:** `go test ./...` needs the same throwaway MySQL as the [database tests](../database/README.md#running-the-tests), in `EMS_TEST_MYSQL_DSN`. They send real HTTP requests to the server. Tokens are signed with a key made for the tests, and image links come from a stand-in for S3, so nothing calls AWS.
 
 ## Auth
 
@@ -127,6 +127,8 @@ The table above is the deployed (legacy) schema. In the [baseline schema](../dat
 
 - Success is `200` with `{"message": "...", ...data}`.
 - Failures are `{"error": "..."}` with the endpoint's documented status. A `400` for bad fields adds `"errors": [{"field": "...", "message": "..."}]`.
+- A list with nothing in it is `[]`, never `null`.
+- An image is a link that works for about an hour ([image URLs](../database/docs/schema-review.md#i5-from-row-to-url-m6)), so a page shouldn't store it.
 - A `500` says only `Internal server error`. The reason is in the log.
 - CORS allows every origin unless `EMS_ALLOWED_ORIGINS` lists some, with the `Authorization` and `Content-Type` headers.
 
@@ -144,9 +146,9 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
 | 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
 | **Clubs** | | | | | | | | |
-| 🟢 | GET | `/clubs` | Lists clubs. In the new server, only verified ones unless `?verified=all`. | ✅ | | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
+| 🟢 | GET | `/clubs` | Lists clubs. In the new server, only verified ones unless `?verified=all`. | ✅ | [Built](internal/clubs/list.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
 | 🔴 | POST | `/clubs` | Creates a club (with no owner). | ✅ | | Now | 4 | [clubs.md](endpoints/clubs.md#-post-clubs) |
-| 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
+| 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | [Built](internal/clubs/get.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
 | 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
 | **Memberships** | | | | | | | | |
 | 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |

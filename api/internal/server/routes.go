@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/clubs"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 )
 
@@ -14,9 +15,13 @@ type route struct {
 }
 
 // routes is every endpoint the API serves. The contracts are in api/endpoints/.
-func routes(Deps) []route {
+func routes(deps Deps) []route {
+	clubs := clubs.Endpoints{DB: deps.DB, Files: deps.Files}
 	return []route{
 		{"GET /health", health},
+
+		{"GET /clubs", clubs.List},
+		{"GET /clubs/{clubId}", clubs.Get},
 	}
 }
 

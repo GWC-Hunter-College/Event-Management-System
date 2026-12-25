@@ -136,7 +136,7 @@ func RequireManager(ctx context.Context, db client.Runner, student string, event
 	var status string
 	err := db.Get(ctx, &status, client.NewQuery("events/read/SELECT_event_status.sql", event))
 	if errors.Is(err, sql.ErrNoRows) {
-		return notFound(event)
+		return NotFound(event)
 	}
 	if err != nil {
 		return err

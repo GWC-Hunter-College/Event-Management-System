@@ -52,7 +52,7 @@ func (e Endpoints) read(ctx context.Context, id int, publicOnly bool) (Detail, e
 	var row row
 	err := e.DB.Get(ctx, &row, client.NewQuery("events/read/SELECT_event.sql", id, publicOnly))
 	if errors.Is(err, sql.ErrNoRows) {
-		return Detail{}, notFound(id)
+		return Detail{}, NotFound(id)
 	}
 	if err != nil {
 		return Detail{}, err
@@ -87,4 +87,5 @@ func (e Endpoints) images(ctx context.Context, event int) ([]string, error) {
 	return links, nil
 }
 
-func notFound(id int) error { return web.NotFound("No events found with eventId %d", id) }
+// NotFound is the answer for an event that isn't there, or that the caller can't see.
+func NotFound(id int) error { return web.NotFound("No events found with eventId %d", id) }

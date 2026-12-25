@@ -49,6 +49,8 @@ func routes(deps Deps) []route {
 		{"GET /events/{eventId}", events.Get},
 		{"GET /auth/events/{eventId}", signedIn(events.GetForManager)},
 		{"PATCH /auth/events/{eventId}", signedIn(events.Update)},
+		{"POST /auth/events/{eventId}/thumbnails", signedIn(images.SignFlyer)},
+		{"POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm", signedIn(images.ConfirmFlyer)},
 	}
 }
 

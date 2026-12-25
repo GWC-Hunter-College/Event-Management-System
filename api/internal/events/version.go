@@ -50,13 +50,13 @@ func Lock(ctx context.Context, tx *client.Tx, id int) (Version, error) {
 	var event Version
 	err := tx.Get(ctx, &event, client.NewQuery("events/update/SELECT_event_for_update.sql", id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return Version{}, notFound(id)
+		return Version{}, NotFound(id)
 	}
 	return event, err
 }
 
-// clubs returns the event's owner and its co-hosts.
-func (v Version) clubs() []int {
+// Clubs returns the event's owner and its co-hosts.
+func (v Version) Clubs() []int {
 	if v.OwnerID == nil {
 		return v.Associates
 	}
@@ -68,11 +68,11 @@ func (v Version) clubs() []int {
 func Record(ctx context.Context, tx *client.Tx, student, action string, before *Version, after Version) error {
 	entry := audit.Entry{
 		EntityType: audit.Event, EntityID: after.ID, Label: *after.Title,
-		Action: action, ActorID: student, ClubIDs: after.clubs(), New: after,
+		Action: action, ActorID: student, ClubIDs: after.Clubs(), New: after,
 	}
 	if before != nil {
 		entry.Old = *before
-		entry.ClubIDs = append(entry.ClubIDs, before.clubs()...)
+		entry.ClubIDs = append(entry.ClubIDs, before.Clubs()...)
 	}
 	return audit.Record(ctx, tx, entry)
 }

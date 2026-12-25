@@ -89,7 +89,7 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | [`GET /auth/events/{eventId}`](endpoints/event-management.md#-get-autheventseventid) | [`internal/events/get.go`](internal/events/get.go) | `database/queries/events/read/` and `database/queries/authorization/events/can_manage/`. | Built. |
 | [`GET /auth/events/{eventId}/images`](endpoints/event-management.md#-get-autheventseventidimages) | `internal/images/` | `database/queries/events/images/list/` plus the shared authorization query. | Partial; needs the policy and a storage adapter. The SQL exists. |
 | [`PATCH /auth/events/{eventId}`](endpoints/event-management.md#-patch-autheventseventid) | [`internal/events/update.go`](internal/events/update.go) | `database/queries/events/update/` | Built. |
-| [`POST /auth/events/{eventId}/thumbnails`](endpoints/event-management.md#-post-autheventseventidthumbnails) | `internal/images/` | N/A for signing; the confirm step would use `database/queries/events/thumbnails/confirm/`. | Partial; the signer is reusable behind a storage-provider abstraction, but authorization and confirmation are missing. |
+| [`POST /auth/events/{eventId}/thumbnails`](endpoints/event-management.md#-post-autheventseventidthumbnails) | [`internal/images/flyer.go`](internal/images/flyer.go) | N/A for signing; the confirm step uses `database/queries/events/thumbnails/confirm/`. | Built. |
 | [`POST /auth/events/{eventId}/images`](endpoints/event-management.md#-post-autheventseventidimages) | `internal/images/` | `database/queries/events/images/confirm/` for the confirm step. | Partial; the signer and confirm behavior are reusable after adding the policy, storage adapter, and transaction. |
 | [`DELETE /auth/events/{eventId}`](endpoints/event-management.md#-delete-autheventseventid) | `internal/events/` | `database/queries/events/delete/` | N/A until built. |
 | [`POST /auth/events/{eventId}/restore`](endpoints/event-management.md#-post-autheventseventidrestore) | `internal/events/` | `database/queries/events/restore/` and `database/queries/authorization/events/manages_owner_club/`. | N/A until built. |
@@ -100,8 +100,8 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | --- | --- | --- | --- |
 | [`POST /clubs/{clubId}/thumbnails`](endpoints/images.md#-post-clubsclubidthumbnails) | [`internal/images/logo.go`](internal/images/logo.go) | N/A for presigning; the confirm step uses `database/queries/clubs/thumbnails/confirm/`. | Built. |
 | [`POST /clubs/{clubId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) | [`internal/images/logo.go`](internal/images/logo.go) | `database/queries/clubs/thumbnails/confirm/` | Built. |
-| [`POST /clubs/{clubId}/events/{eventId}/thumbnails`](endpoints/images.md#-post-clubsclubideventseventidthumbnails) | `internal/images/` | N/A for presigning; the confirm step would use `database/queries/events/thumbnails/confirm/`. | Yes, after introducing storage and authorization adapters. |
-| [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) | `internal/images/` | `database/queries/events/thumbnails/confirm/` | N/A until built. |
+| [`POST /clubs/{clubId}/events/{eventId}/thumbnails`](endpoints/images.md#-post-clubsclubideventseventidthumbnails) | Replaced by `POST /auth/events/{eventId}/thumbnails`: only one signer should exist. | N/A | Built, at the other path. |
+| [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) | [`internal/images/flyer.go`](internal/images/flyer.go) | `database/queries/events/thumbnails/confirm/` | Built. |
 | [`POST /clubs/{clubId}/events/{eventId}/images`](endpoints/images.md#-post-clubsclubideventseventidimages) | `internal/images/` | N/A for presigning. | Yes, after introducing a storage-provider abstraction and an authorization policy. |
 | [`POST /clubs/{clubId}/events/{eventId}/images/confirm`](endpoints/images.md#-post-clubsclubideventseventidimagesconfirm) | `internal/images/` | `database/queries/events/images/confirm/` | Yes, after extracting the database and storage adapters and making the confirm step one transaction. |
 | [`GET /clubs/{clubId}/events/{eventId}/images`](endpoints/images.md#-get-clubsclubideventseventidimages) | `internal/images/` | The shared `database/queries/events/images/list/`. | Partial; the response and signing behavior are reusable after adding a visibility policy and a storage-provider abstraction. The module has the SQL the legacy handler is missing. |
@@ -164,7 +164,7 @@ The pieces depend on each other in this order. Each step needs the ones before i
 2. **Built.** The public reads.
 3. **Built.** The `/me` reads, and joining and leaving a club.
 4. **Built.** The role checks, then creating and updating events.
-5. Creating clubs, and storage: signing uploads and confirming them.
+5. **Built.** Creating clubs, and uploading logos and flyers.
 6. The other planned (⬜) routes, each when a screen needs it.
 7. Switching the frontends from the Lambda handlers to this server. `infrastructure/legacy/` stays the working reference until that switch is reviewed.
 

@@ -466,7 +466,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 ### 14. Event authorization
 
 **Status:** ✅ · **Endpoints:** 🔵 event role check, used by every `/auth/events` route and the event image routes.
-**Files:** `authorization/events/can_manage/IS_student_authorized_event.sql` (fixed: reads `role`), and `manages_owner_club/IS_student_owner_club_manager.sql` for restore. Whether an event's author or an admin gets rights of their own is an [open question](#open-questions).
+**Files:** `authorization/events/can_manage/IS_student_authorized_event.sql` (fixed: reads `role`), and `manages_owner_club/IS_student_owner_club_manager.sql` for restore. An event's author or an admin gets no rights of their own ([decision 14](../api/README.md#decisions)).
 
 ### 15. Event-image metadata confirmation
 
@@ -547,7 +547,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 **Status:** ✅ · **Endpoints:** 🔴 [`POST /clubs`](../api/endpoints/clubs.md#-post-clubs).
 **Files:** `clubs/create/INSERT_club_owner.sql`, inside the club create transaction.
-**Notes:** Written to the proposed `POST /clubs` contract, which makes the creator the owner. Whether creating a club should also require an admin is still an [API open question](../api/README.md#open-questions).
+**Notes:** Written to the proposed `POST /clubs` contract, which makes the creator the owner. Any signed-in student can create one ([decision 13](../api/README.md#decisions)).
 
 ### 30. Club update
 
@@ -590,7 +590,6 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 Product and data decisions the code doesn't settle:
 
 - Whether request-time student sync updates a changed email on an existing row.
-- Whether an event's author or an admin gets management rights beyond the linked clubs' e-board and owners. (An admin can already restore an event and take down an image.)
 - What "their clubs" means in `GET /admins`.
 - Whether unused `student_info` and `event_tags` are requirements or unserved schema. Nothing proposes deleting them.
 - Whether to keep [`SELECT_announcement_status.sql`](queries/announcements/read/SELECT_announcement_status.sql), which no endpoint runs ([why](#transactions)), or remove it and its embed entry with the next SQL change.

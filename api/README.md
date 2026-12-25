@@ -227,7 +227,7 @@ An item-by-item comparison of the PDF's 35-item "Endpoints Revamp" with the code
 
 ## Decisions
 
-Product decisions taken on 2026-09-29. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
+Product decisions. 1–12 were taken on 2026-09-29, and 13–17 in December 2026. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
 
 1. **Default event status.** When the create-event body omits `status`, the event is created as a draft. The design-mode mock, which defaults to `posted`, changes to match.
 2. **Status transitions.** Statuses are `draft`, `posted`, and `cancelled`: the life of an event that still exists. Allowed: `draft → posted`, `posted → cancelled`, and `cancelled → posted`. Nothing goes back to `draft`. There's no `archived` status. [`DELETE /auth/events/{eventId}`](endpoints/event-management.md#-delete-autheventseventid) soft-deletes an event in any status: it sets `deleted_at`, and every read skips the event from then on. It can be restored for 30 days (decision 9), and after that an admin's purge removes it for good (decision 8). Updated 2026-09-29 by the [schema decisions](../database/docs/schema-review.md#decisions). See [Event status](endpoints/events.md#event-status).
@@ -242,7 +242,16 @@ Product decisions taken on 2026-09-29. The proposed contracts they affect are up
 11. **One role per member.** `club_members.role` is `member`, `eboard`, or `owner`. The e-board list includes owners. A club's last owner can't be demoted and can't leave; an owner can leave while the club has another owner.
 12. **Admin rules.** Admins can add and remove other admins, but the last admin can't be removed, including by themselves. A developer creates the first admin with a one-off SQL insert ([how](../database/README.md#the-first-admin)).
 
-Still open: whether an event's author, or an admin, gets management rights beyond the linked clubs' e-board and owners (see [Open questions](#open-questions)). Decisions 8–12 were taken on 2026-09-29, after the first seven.
+13. **Any signed-in student can create a club**, and they become its owner. It doesn't take an admin.
+14. **Only a club's e-board and owners can manage its events.** Being an event's author or an admin gives no extra rights. The two exceptions already documented stay: an admin can [restore a deleted event](endpoints/event-management.md#-post-autheventseventidrestore) and [take down an image](endpoints/images.md#-delete-imagesimageid). The [event role check](endpoints/internal.md#-event-role-check) applies this to every club linked to the event.
+15. **Club topics are the six in the schema:** `technology`, `arts`, `community`, `women in stem`, `career`, and `sports`, spelled exactly like that.
+16. **IDs stay integers.** They don't become UUIDs. (Student and image ids are UUIDs already, and stay so.)
+17. **Public lists show verified clubs by default**, because anyone can create a club.
+    - `GET /clubs` and `GET /events` take a `verified` parameter. Missing or `true` returns only verified clubs, or only events whose owning club is verified. `all` includes unverified clubs and their events. Anything else is `400`.
+    - `all` is public and needs no sign-in. It never shows drafts or deleted events.
+    - An unverified club's page, its own event list, and its event pages still open by direct link.
+    - `GET /me/clubs` and `GET /me/events` always include the student's unverified clubs.
+    - Club objects keep their `verified` field, so the frontend can show a badge.
 
 ## Open questions
 
@@ -250,25 +259,21 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Auth and roles**
 
-- Should creating a club make the creator its owner, and should creating one require an admin? The frontend already assumes the creator becomes owner ([query group 29](../database/README.md#29-club-creator-ownership)).
 - How does `PUT /clubs/{clubId}/members/roles` say which member to change? (Who may change roles is [decision 6](#decisions).) The proposal puts `studentId` in the body.
 - Admins: what does "their id and clubs" in `GET /admins` mean? (Bootstrapping and the last admin are [decision 12](#decisions).)
-- Does an event's author, or an admin, get management rights beyond the linked clubs' e-board and owners? Today only an admin's [restore](endpoints/event-management.md#-post-autheventseventidrestore) and [takedown](endpoints/images.md#-delete-imagesimageid) go beyond them.
 - Who may verify and unverify clubs? The PDF only marks those routes protected; the admins stub note says admins do it.
-- Should unverified clubs stay publicly readable through `GET /clubs/{clubId}` (current behavior), or be admin-only with a verified badge (a PDF p. 50 suggestion)?
 - Which token should clients send? The handlers read `email` from the token, but the access token the frontend sends has none.
 
 **Events**
 
 - Should the protected event routes be `/auth/events/{eventId}/...` (the revamp) or the current club-scoped media paths? Either way, keep one upload signer.
 - What can `PATCH /auth/events/{eventId}` change (fields, associate clubs), and what are the publish rules? (Concurrent edits are last-write-wins for now, and deleting is a soft delete: [schema decisions](../database/docs/schema-review.md#decisions) 4 and 6.)
-- Where do managers get drafts: from `GET /clubs/{clubId}/events` (what the frontend expects) or a protected `GET /clubs/{clubId}/events/drafts` (the PDF)? [coverage.md](coverage.md#m1-drafts-in-public-lists) recommends the protected route. Which statuses may `GET /auth/events/{eventId}` return, and does an event's author get rights of their own?
+- Where do managers get drafts: from `GET /clubs/{clubId}/events` (what the frontend expects) or a protected `GET /clubs/{clubId}/events/drafts` (the PDF)? [coverage.md](coverage.md#m1-drafts-in-public-lists) recommends the protected route. Which statuses may `GET /auth/events/{eventId}` return?
 - Create-event contract: the frontend sends `status` and omits `timezone` and `associates`; the handler requires both, requires `description`, and always stores `drafted`. [coverage.md](coverage.md#m2-create-event-body-timezone-associates-description) recommends the backend make them optional. (The default status is [decision 1](#decisions).)
 - Member lists: which fields and pagination does `GET /clubs/{clubId}/members` need, may ordinary members see the list at all (without emails, per [decision 6](#decisions)), and is `/eboard` a separate endpoint or a filter on it?
 
 **Clubs**
 
-- Topic keys: the fixed list is assumed to be the New club form's six topics, lowercased (`technology`, `arts`, `community`, `women in stem`, `career`, `sports`). Is that the list, and are keys with spaces acceptable, or should they be slugs such as `women-in-stem`?
 - Deleting a club is owner-only ([decision 6](#decisions)), but no endpoint deletes a club, and none is proposed. Is one needed, and what happens to the club's events and members?
 
 **Images**

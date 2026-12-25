@@ -141,9 +141,9 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | Access | Method | Path | What it does | Status | New server | Frontend need | Queries | Docs |
 | --- | --- | --- | --- | --- | --- | --- | ---: | --- |
 | **Me** | | | | | | | | |
-| 🔴 | GET | `/me` | Returns the caller's student record. | ✅ | | Later | 2 | [me.md](endpoints/me.md#-get-me) |
-| 🔴 | GET | `/me/clubs` | Lists the caller's clubs with their role in each. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meclubs) |
-| 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
+| 🔴 | GET | `/me` | Returns the caller's student record. | ✅ | [Built](internal/me/me.go) | Later | 2 | [me.md](endpoints/me.md#-get-me) |
+| 🔴 | GET | `/me/clubs` | Lists the caller's clubs with their role in each. | ✅ | [Built](internal/me/me.go) | Now | 1 | [me.md](endpoints/me.md#-get-meclubs) |
+| 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | [Built](internal/me/me.go) | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
 | 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
 | **Clubs** | | | | | | | | |
 | 🟢 | GET | `/clubs` | Lists clubs. In the new server, only verified ones unless `?verified=all`. | ✅ | [Built](internal/clubs/list.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
@@ -289,7 +289,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Contracts**
 
-- `students.email` is nullable, but the Go model isn't. Should `GET /me` allow a `null` email?
 - Should `/health` be split into liveness and readiness checks?
 - Should the PDF's paths, such as `/me/clubs/events`, exist as aliases? Only if a client needs them.
 

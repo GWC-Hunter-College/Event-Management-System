@@ -25,6 +25,7 @@ api/
     ├── storage/         links to image files: the Files interface, and S3 behind it
     ├── clubs/           the club endpoints
     ├── events/          the event endpoints, and the event object they share
+    ├── me/              the endpoints about the signed-in student
     └── apitest/         what the tests share: the whole server on a seeded database,
                          with stand-ins for Cognito and S3
 ```
@@ -48,9 +49,9 @@ The Code column links to an endpoint's file once it's built. Until then it names
 
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
-| [`GET /me`](endpoints/me.md#-get-me) | `internal/me/` | `database/queries/me/get/` | Yes, after extracting API Gateway/JWT parsing and database connection creation. |
-| [`GET /me/clubs`](endpoints/me.md#-get-meclubs) | `internal/me/` | `database/queries/me/clubs/list/` | Yes, after extracting the HTTP/JWT and database adapters. |
-| [`GET /me/events`](endpoints/me.md#-get-meevents) | `internal/me/` | `database/queries/me/events/list/` | Yes, after extracting the HTTP/JWT and database adapters. |
+| [`GET /me`](endpoints/me.md#-get-me) | [`internal/me/me.go`](internal/me/me.go) | `database/queries/me/get/` | Built. |
+| [`GET /me/clubs`](endpoints/me.md#-get-meclubs) | [`internal/me/me.go`](internal/me/me.go) | `database/queries/me/clubs/list/` | Built. |
+| [`GET /me/events`](endpoints/me.md#-get-meevents) | [`internal/me/me.go`](internal/me/me.go) | `database/queries/me/events/list/` | Built. |
 | PDF path `GET /me/clubs/events` | Served by `GET /me/events`; the PDF path is added as an alias only if a client needs it. | `database/queries/me/events/list/` | Partial; `GET /me/events` is reusable, and the PDF path itself isn't built. |
 | [`GET /me/clubs/eboard`](endpoints/me.md#-get-meclubseboard) | `internal/me/` | `database/queries/me/clubs/list/`, with the rows filtered by role in the API. There's no e-board query of its own ([query group 17](../database/README.md#17-my-e-board-clubs)). | Partial. |
 

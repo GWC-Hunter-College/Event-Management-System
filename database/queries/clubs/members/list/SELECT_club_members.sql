@@ -9,6 +9,8 @@
 --      'eboard' or 'owner') or 'member'
 --   3. limit
 --   4. offset
+-- Collation: a derived column keeps the connection's collation, and the Go driver's
+--   default isn't the tables', so the comparison names one. Without it, error 1267.
 -- Returns: student_id, email, first_name, last_name, role.
 SELECT
   cm.fk_student_id AS student_id,
@@ -28,7 +30,7 @@ WHERE cm.fk_club_id = p.club_id
   AND (
     p.role_filter IS NULL
     OR (p.role_filter = 'eboard' AND cm.role IN ('eboard', 'owner'))
-    OR (p.role_filter <> 'eboard' AND cm.role = p.role_filter)
+    OR (p.role_filter <> 'eboard' AND cm.role = p.role_filter COLLATE utf8mb4_0900_ai_ci)
   )
 ORDER BY
   FIELD(cm.role, 'owner', 'eboard', 'member'),

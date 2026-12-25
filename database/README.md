@@ -1,6 +1,6 @@
 # Database module
 
-The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 83 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Nothing calls it yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/), and the module has no migration runner.
+The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 83 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). Nothing calls it yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/), and the module has no migration runner.
 
 This file is also the map of every query the API needs, as [32 query groups](#query-groups), each linked to its SQL and the endpoints it serves. The [directory layout](#directory-layout) lists every file, and [Transactions](#transactions) gives the order and boundary of every endpoint that runs more than one statement.
 
@@ -254,11 +254,19 @@ Each fix is in the module's copy only; `infrastructure/legacy` is unchanged.
 | `authorization/clubs/can_manage/IS_student_authorized_club.sql`, `authorization/events/can_manage/IS_student_authorized_event.sql`, `clubs/members/create/INSERT_club_member.sql`, `me/clubs/list/SELECT_student_clubs.sql` | Read or wrote the two role flags, which the baseline replaces with one `role` column ([decision 11](../api/README.md#decisions)) | Read and write `role`. `SELECT_student_clubs.sql` also orders by club name. Parameter orders are unchanged. |
 | `clubs/members/leave/DELETE_club_member.sql` | Refused every owner, and `member_is_owner = FALSE` didn't match `NULL` | Refuses only the club's last owner, counted in the same statement. |
 
+The integration tests ([Running the tests](#running-the-tests)) found these, in new files as well as fixed ones:
+
+| File | Defect | Fix |
+| --- | --- | --- |
+| `me/events/list/SELECT_student_events.sql`, `clubs/members/list/SELECT_club_members.sql`, `clubs/members/update_role/UPDATE_club_member_role.sql` | Failed on every call from the Go client with error 1267, "Illegal mix of collations". They compare a column with a `CAST` parameter in a derived table, which has the connection's collation. The Go driver's default is `utf8mb4_general_ci`, and the tables use `utf8mb4_0900_ai_ci`. The first test run used the `mysql` client, whose default matches the tables. | The comparison names `utf8mb4_0900_ai_ci`, so it works on any `utf8mb4` connection. |
+| `clubs/members/update_role/UPDATE_club_member_role.sql`, `clubs/members/leave/DELETE_club_member.sql` | Counted the owners of every club, which locked every club's rows. Two people changing roles in, or leaving, different clubs at the same time could deadlock (error 1213). | Count only the club's own owners, with a `LATERAL` derived table (MySQL 8.0.14 or later). |
+| `clubs/members/update_role/SELECT_club_owners_for_update.sql` | When two owners demoted each other at once, the second got a deadlock error instead of waiting and getting the `409`: demoting an owner moves an index entry into the gap the second was waiting on. | Locks the club's own row first, so the second waits there. Parameters and rows are unchanged. |
+
 **List parameters** ([proposed](../api/endpoints/events.md#proposed-list-parameters)), shared by the three public lists: `when` is `upcoming` (not ended yet, `end_date > UTC_TIMESTAMP()`, start ascending), `past` (ended, start descending), or `NULL` (start ascending). `startDate` and `endDate` become a half-open UTC range `[start, end)`, and an event matches when it overlaps it: `start_date < end AND (end_date > start OR start_date >= start)`, so a multi-day event that started earlier still shows up. The API converts a date to 00:00 that day in `America/New_York` (for `endDate`, 00:00 the next day, so the whole day is included) and a timestamp with an offset as given, both to UTC ([decision 10](../api/README.md#decisions)). The last clause keeps a zero-length event that starts exactly at the range start. `limit` (default 50, maximum 100) and `page` are validated by the API and passed as `LIMIT` and `OFFSET`. The drafts list takes only `limit` and `page` and orders by `updated_at` descending.
 
 ## Transactions
 
-Endpoints that run more than one statement. Each "in one transaction" workflow uses the client's transaction helpers, and runs its statements in this order. Every endpoint's section in [`api/endpoints/`](../api/endpoints/) has a **Queries** line that links the same files in the same order, with the authorization checks, and covers the single-statement endpoints too; the [endpoint index](../api/README.md#endpoints) counts them.
+Endpoints that run more than one statement. Each "in one transaction" workflow runs its statements in this order. The client's exported helpers cover only some of them ([open question](#open-questions)). Every endpoint's section in [`api/endpoints/`](../api/endpoints/) has a **Queries** line that links the same files in the same order, with the authorization checks, and covers the single-statement endpoints too; the [endpoint index](../api/README.md#endpoints) counts them.
 
 | Endpoint | Order | Boundary |
 | --- | --- | --- |
@@ -272,12 +280,12 @@ Endpoints that run more than one statement. Each "in one transaction" workflow u
 | `POST /clubs/{clubId}/thumbnails/confirm` | `SELECT_club_logo_for_update` (no row is `404`) → `INSERT_image` (`club-thumbnail`) → `UPDATE_club_logo` → `UPDATE_image_soft_delete_if_unused` for the old logo, if any | One transaction, after the can-manage-club check and the S3 existence check. |
 | `POST /clubs/{clubId}/events/{eventId}/images/confirm` | `SELECT_event_for_update` (for `owner_club_id`; no row is `404`) → `INSERT_image` (`event-image`) → `INSERT_event_image` | One transaction. Replaces the legacy handler's two separate commits. |
 | `DELETE /images/{imageId}` (takedown) | `SELECT_image` (no row is `404`; `fk_club_id` for the check) → `UPDATE_clubs_clear_logo` → `UPDATE_events_clear_thumbnail` → `DELETE_event_image_links` → `UPDATE_image_soft_delete` | One transaction, after the can-manage-club check on the owning club, or `IS_admin`. An admin's purge deletes the S3 object once the file has been deleted for more than 30 days. |
-| `PUT /clubs/{clubId}/members/roles` | `SELECT_club_owners_for_update` → `UPDATE_club_member_role`. On 0 rows: `IS_club_member` (0 is `404`); otherwise, if the member already has that role, `200`; else `409` (last owner) | One transaction, after `EXISTS_club` and `IS_club_owner` for the caller (`403`). Locking the owner rows stops two owners demoting each other at once. |
+| `PUT /clubs/{clubId}/members/roles` | `SELECT_club_owners_for_update` → `UPDATE_club_member_role`. On 0 rows: `IS_club_member` (0 is `404`); otherwise, if the member already has that role, `200`; else `409` (last owner) | One transaction, after `EXISTS_club` and `IS_club_owner` for the caller (`403`). Locking the club and its owner rows stops two owners demoting each other at once. |
 | `POST /clubs/{clubId}/members/me` | `EXISTS_club` (`404`) → `INSERT_club_member` (0 rows is `409`) | Two statements, no transaction needed: the insert is guarded on its own. |
 | `POST /clubs/{clubId}/announcements` | `INSERT_announcement` (last insert id is the announcement id) → `INSERT_announcement_club_link` (owner, `TRUE`) → `INSERT_announcement_club_link` (`FALSE`) per associate, deduplicated | One transaction, after `EXISTS_club` (`404`) and the can-manage-club check (`403`). |
 | `PATCH /auth/announcements/{announcementId}` | `SELECT_announcement_for_update` (no row is `404`) → merge → `UPDATE_announcement` → if `associates` sent: `DELETE_announcement_associates` → `INSERT_announcement_club_link` × n → if `status` is `posted` and the current status is `draft`: `UPDATE_announcement_status_posted` (0 rows is `400`: no body) → commit → `SELECT_announcement` (`public_only` `FALSE`) | One transaction, after the can-manage-announcement check (`403`). |
 | `DELETE /auth/announcements/{announcementId}`, `POST .../restore` | As for events: `UPDATE_announcement_soft_delete` (0 rows is `404`); restore is `IS_student_announcement_owner_club_manager` or `IS_admin` → `UPDATE_announcement_restore`, and on 0 rows `SELECT_announcement_deletion` (`404`, `409`, or `410`) | One statement each. |
-| `DELETE /clubs/{clubId}/members/me` | `SELECT_club_owners_for_update` → `DELETE_club_member`; on 0 rows `IS_club_member` (0 is `404`, 1 is `403`: the caller is the last owner) | One transaction. Locking the owner rows stops the last two owners leaving at once. |
+| `DELETE /clubs/{clubId}/members/me` | `SELECT_club_owners_for_update` → `DELETE_club_member`; on 0 rows `IS_club_member` (0 is `404`, 1 is `403`: the caller is the last owner) | One transaction. Locking the club and its owner rows stops the last two owners leaving at once. |
 | `POST /admins`, `POST /clubs/{clubId}/verification` | `INSERT_admin` or `INSERT_verified_club`; on 0 rows, `SELECT_student_by_sub` or `EXISTS_club` tells missing (`404`) from already done | No transaction needed. |
 | `DELETE /admins/{studentId}` | `SELECT_admins_for_update` → `DELETE_admin`; on 0 rows `IS_admin` (0 is `404`, 1 is `409`: the last admin) | One transaction, after the caller's admin check. Locking every admin row stops two admins removing each other at once. |
 | `POST /admins/purge` | `IS_admin` (`403`). **Transaction 1:** `UPDATE_images_of_purgeable_events` → `DELETE_purgeable_events` → `DELETE_purgeable_announcements`. **Then, in batches until one comes back empty:** `SELECT_purgeable_images` → for each row: `DELETE_purged_image` (commit) → delete the S3 object | Transaction 1 is atomic. Each image is its own step, and its row goes before its object, so a failed S3 delete leaves only a harmless orphan object. Every purge query hard-codes the 30 days that `UPDATE_event_restore` uses. |
@@ -291,7 +299,45 @@ Reads with a follow-up check, not a transaction: `GET /events/{eventId}` is `SEL
 - `authorization/clubs/is_owner/IS_club_owner.sql` names `DELETE /clubs/{clubId}/members/me`. The leave flow runs `IS_club_member.sql` instead; with the owner rows locked, a member whose delete affected 0 rows is the last owner.
 - `clubs/get/EXISTS_club.sql` names `DELETE /clubs/{clubId}/members/me` and `POST /clubs/{clubId}/thumbnails/confirm`. Their `404`s come from `IS_club_member.sql` and `SELECT_club_logo_for_update.sql`.
 
+## Running the tests
+
+`go test ./...` in `database/` needs no server. It checks the pins for the 21 copied files, the header of every new or fixed file, the naming prefixes, that every `.sql` file is in the `go:embed` list and has an integration test, the client against a mock, and model scans. The integration tests skip.
+
+To run those too, start a throwaway MySQL 8.0 and name it in `EMS_TEST_MYSQL_DSN`:
+
+```sh
+docker run -d --rm --name ems-mysql --tmpfs /var/lib/mysql -e MYSQL_ROOT_PASSWORD=root -p 127.0.0.1:3307:3306 mysql:8.0
+
+cd database
+export EMS_TEST_MYSQL_DSN='root:root@tcp(127.0.0.1:3307)/'
+go test -race -count=1 ./...
+
+docker stop ems-mysql
+```
+
+The server takes a few seconds to start, and the tests about 15. `-count=1` stops Go from reusing an old pass.
+
+- **Databases.** Each test creates its own database, named `ems_test_` and a random suffix, and drops it afterwards. The tests refuse to create or drop any other name, or to use a DSN that names one. A killed run can leave some behind, which are safe to drop.
+- **Server.** It needs MySQL 8.0's default `sql_mode`, and an account that can create databases, set the session `timestamp`, and read `performance_schema`, such as root.
+- **Clock.** Each connection's `timestamp` is fixed, so `CURRENT_TIMESTAMP` and `UTC_TIMESTAMP()` stand still. Tests check a 30-day limit to the second by moving the clock.
+- **CI.** [`backend-ci.yml`](../.github/workflows/backend-ci.yml) runs them on every pull request into `staging` or `production`, and on pushes to `staging`. There, a missing `EMS_TEST_MYSQL_DSN` is a failure, not a skip.
+
+The integration tests are the `client/mysql_*_test.go` files:
+
+| File | Covers |
+| --- | --- |
+| `mysql_harness_test.go` | The server, the test databases, the clock, and helpers. |
+| `mysql_schema_test.go` | Up, down, up; the constraints. |
+| `mysql_seed_test.go` | The facts in the seed's header. The seed's rows by name. |
+| `mysql_queries_test.go` | One test for every query file, and the check that none is missing. |
+| `mysql_people_test.go`, `mysql_clubs_test.go`, `mysql_events_test.go`, `mysql_announcements_test.go`, `mysql_images_test.go` | Those tests, by resource. |
+| `mysql_transactions_test.go` | The flows in [Transactions](#transactions): committed, stopped after every write, and run two at a time. |
+
+**Adding a query:** add its test under its path in one of the resource files. Work out what it should return from the seed and the rules, not from its output.
+
 ## How the queries were tested
+
+This is the record of the first run, by hand, before the integration tests existed. They now cover all of it.
 
 On a local machine, in a throwaway MySQL 8.0.46 Docker container (RDS runs 8.0.37) with the default strict `sql_mode` and the server time zone at `+00:00`. Only files under `database/` were mounted, read-only. Nothing from `infrastructure/legacy` was run, built, or imported, and no AWS credentials, `.env` files, or remote databases were used. The container was removed afterwards.
 
@@ -309,8 +355,6 @@ On a local machine, in a throwaway MySQL 8.0.46 Docker container (RDS runs 8.0.3
    - The purge removed the event soft-deleted 45 days ago, kept the one deleted 29 days 23 hours ago, and cascaded its links. It then soft-deleted and purged that event's unshared flyer and photo. Deleting a still-referenced image was refused.
    - Constraint errors: a fourth topic, wrong-case and unknown topics, a duplicate topic, a duplicate club name in different case, end before start, statuses `'archived'` and `'drafted'`, and a duplicate `object_key`.
 3. Ran the down file on the changed database, which left it empty. Then ran the baseline and seed again, and the schema dump matched the first one exactly.
-
-`go test ./...` in `database/` checks the pins for the 21 copied files, the header of every new or fixed file, the naming prefixes, that every `.sql` file on disk is in the `go:embed` list, complete loading of each file, the client's transactions, and model scans. It doesn't connect to MySQL; the container run above is the only execution against a database, and it isn't automated yet.
 
 ## The first admin
 
@@ -342,7 +386,7 @@ Legacy access is implemented by [`query_client.go`](../infrastructure/legacy/uti
 
 The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transaction operations. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 83 query files and reads their complete bytes.
 
-Client configuration the baseline needs ([T1](docs/schema-review.md#t1-store-start-and-end-in-utc)): `ParseTime = true`, `Loc = UTC`, and `Params["time_zone"] = "'+00:00'"`. The go-sql-driver default `clientFoundRows = false` is assumed: affected-row counts are *changed* rows, which the 0-row checks above rely on.
+Client configuration the baseline needs ([T1](docs/schema-review.md#t1-store-start-and-end-in-utc)): `ParseTime = true`, `Loc = UTC`, and `Params["time_zone"] = "'+00:00'"`. The go-sql-driver default `clientFoundRows = false` is assumed: affected-row counts are *changed* rows, which the 0-row checks above rely on. The driver's default collation, `utf8mb4_general_ci`, works. A query that compares a column with a `CAST` parameter in a derived table has to name the tables' collation ([why](#fixed-defects)).
 
 The Go models in [`models/`](models/) are still the legacy copies and don't match the baseline yet: `Student.Email`, `Event.Location`, and `Event.AuthorID` need to be pointers, `ClubWithRole` reads `role` from the column now, `Event.Status` values change, and `Image` needs `ClubID`, `UploadedBy`, `AltText`, and `DeletedAt`. The view columns (`image_count`, `owner_*`, the JSON `associates` and `tags`) need model structs too. That's API cutover work; this phase changed docs and SQL only.
 
@@ -535,7 +579,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 | 1 | Baseline schema, down file, and seed | ✅ | Applied, dropped, and rebuilt on local MySQL 8.0.46. |
 | 2 | Queries for every endpoint needed Now or Later | ✅ | 30 of 32 groups; see the [summary](#query-group-summary). |
 | 3 | Injected MySQL configuration instead of AWS-coupled connection creation | 🟨 | The independent client exists. The AWS Secrets Manager/RDS adapter and the caller cutover don't. |
-| 4 | Automated query tests against MySQL | ⬜ | The container run was manual. A test that starts MySQL and runs the same checks would keep them from regressing. |
+| 4 | Automated query tests against MySQL | ✅ | All 83 files, the schema, the seed, and the transactions, on every pull request. See [Running the tests](#running-the-tests). |
 | 5 | Go models matching the baseline | ⬜ | See [Shared application query access](#shared-application-query-access). |
 | 6 | A migration runner | ⬜ | [Future work](docs/schema-review.md#future-work-a-migration-runner), for when a live database exists. |
 | 7 | The purge and restore endpoints | ⬜ | Only their SQL exists; the purge's S3 deletes need the storage adapter. |
@@ -549,6 +593,7 @@ Product and data decisions the code doesn't settle:
 - Whether an event's author or an admin gets management rights beyond the linked clubs' e-board and owners. (An admin can already restore an event and take down an image.)
 - What "their clubs" means in `GET /admins`.
 - Whether unused `student_info` and `event_tags` are requirements or unserved schema. Nothing proposes deleting them.
+- How the API runs a transaction that reads and then decides, such as `PATCH /auth/events/{eventId}`. The client exports only `ExecMulti` and `ExecInsertQuery`, which run a fixed list of writes. `POST /clubs` doesn't fit either, because `INSERT_club_owner.sql` takes the new club's id second. The tests use the client's unexported `withTx`.
 - Whether to keep [`SELECT_announcement_status.sql`](queries/announcements/read/SELECT_announcement_status.sql), which no endpoint runs ([why](#transactions)), or remove it and its embed entry with the next SQL change.
 
 ## Files
@@ -563,6 +608,6 @@ Product and data decisions the code doesn't settle:
 - `database/migrations/history/`: the older schema and seed files, never applied.
 - `database/models/`: the five legacy model files, unchanged.
 - `database/queries/`: the 83 query files, `queries.go` (the embed list and `Load`), and the tests.
-- `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers; no callers yet.
+- `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers; no callers yet. Its `mysql_*_test.go` files are the module's integration tests.
 
-Run the module's unit tests from `database/` with `go test ./...`. They don't connect to MySQL or AWS.
+To run the tests, see [Running the tests](#running-the-tests). None of them connect to AWS.

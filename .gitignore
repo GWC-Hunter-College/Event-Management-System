@@ -20,3 +20,6 @@ cdk.out
 
 # env curr for google 
 .env
+
+# Python bytecode
+__pycache__/

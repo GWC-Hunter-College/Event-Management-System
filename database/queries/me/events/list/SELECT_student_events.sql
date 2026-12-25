@@ -13,6 +13,8 @@
 --   turns startDate=YYYY-MM-DD into 00:00 that day in America/New_York, and
 --   endDate=YYYY-MM-DD into 00:00 the next day there (so the whole day is included),
 --   both converted to UTC. Full timestamps with an offset are converted to UTC as given.
+-- Collation: a derived column keeps the connection's collation, and the Go driver's
+--   default isn't the tables', so the comparison names one. Without it, error 1267.
 -- Returns: event_details rows.
 SELECT ed.*
 FROM event_details ed
@@ -29,7 +31,7 @@ WHERE ed.status IN ('posted', 'cancelled')
     FROM events_to_clubs ec
     JOIN club_members cm ON cm.fk_club_id = ec.fk_club_id
     WHERE ec.fk_event_id = ed.id
-      AND cm.fk_student_id = p.student_id
+      AND cm.fk_student_id = p.student_id COLLATE utf8mb4_0900_ai_ci
   )
   AND (
     p.when_filter IS NULL

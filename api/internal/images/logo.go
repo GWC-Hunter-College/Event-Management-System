@@ -1,6 +1,7 @@
 package images
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -13,13 +14,29 @@ import (
 
 func logoFolder(club int) string { return fmt.Sprintf("clubs/%d/thumbnails/", club) }
 
+// requireLogoUploader lets a verified club's e-board and owners through. A club that loses
+// its verification keeps its logo. It just can't change it.
+func (e Endpoints) requireLogoUploader(ctx context.Context, student string, club int) error {
+	if err := clubs.RequireManager(ctx, e.DB, student, club); err != nil {
+		return err
+	}
+	var verified bool
+	if err := e.DB.Get(ctx, &verified, client.NewQuery("authorization/clubs/is_verified/IS_club_verified.sql", club)); err != nil {
+		return err
+	}
+	if !verified {
+		return web.Forbidden("Only verified clubs can upload images")
+	}
+	return nil
+}
+
 // SignLogo is POST /clubs/{clubId}/thumbnails: a link to upload a club's new logo.
 func (e Endpoints) SignLogo(w http.ResponseWriter, r *http.Request, caller auth.Caller) error {
 	club, err := web.ID(r, "clubId")
 	if err != nil {
 		return err
 	}
-	if err := clubs.RequireManager(r.Context(), e.DB, caller.ID, club); err != nil {
+	if err := e.requireLogoUploader(r.Context(), caller.ID, club); err != nil {
 		return err
 	}
 	return e.sign(w, r, logoFolder(club))
@@ -33,7 +50,7 @@ func (e Endpoints) ConfirmLogo(w http.ResponseWriter, r *http.Request, caller au
 		return err
 	}
 	ctx := r.Context()
-	if err := clubs.RequireManager(ctx, e.DB, caller.ID, club); err != nil {
+	if err := e.requireLogoUploader(ctx, caller.ID, club); err != nil {
 		return err
 	}
 	logo, err := e.uploaded(w, r, logoFolder(club))

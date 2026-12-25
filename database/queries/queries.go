@@ -17,6 +17,7 @@ import (
 //go:embed events/images/list/*.sql events/images/confirm/*.sql events/thumbnails/confirm/*.sql
 //go:embed images/create/*.sql images/get/*.sql images/release/*.sql images/delete/*.sql images/purge/*.sql
 //go:embed authorization/clubs/can_manage/*.sql authorization/clubs/is_member/*.sql authorization/clubs/is_owner/*.sql
+//go:embed authorization/clubs/is_verified/*.sql authorization/events/is_host_verified/*.sql
 //go:embed authorization/events/can_manage/*.sql authorization/events/manages_owner_club/*.sql authorization/admins/is_admin/*.sql
 //go:embed audit/create/*.sql
 //go:embed admins/list/*.sql admins/get/*.sql admins/create/*.sql admins/delete/*.sql

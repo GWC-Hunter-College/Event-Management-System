@@ -31,7 +31,10 @@ var endings = map[string]string{
 	"image/webp": ".webp",
 }
 
-const maxAltText = 1000 // characters in the alt_text column
+const (
+	maxSize    = 5 * 1024 * 1024 // bytes in a file: 5 MB
+	maxAltText = 1000            // characters in the alt_text column
+)
 
 // file is an image in storage, or one that's about to be there.
 type file struct {
@@ -42,10 +45,12 @@ type file struct {
 	altText  *string
 }
 
-// body is what both steps of an upload take. The first needs only the filename and type.
+// body is what both steps of an upload take. The size is only for the first, and what
+// follows it only for the second.
 type body struct {
 	Filename  web.Field[string] `json:"filename"`
 	Mimetype  web.Field[string] `json:"mimetype"`
+	Size      web.Field[int64]  `json:"size"`
 	ImageID   web.Field[string] `json:"imageId"`
 	ObjectKey web.Field[string] `json:"objectKey"`
 	AltText   web.Field[string] `json:"altText"`
@@ -71,12 +76,15 @@ func (e Endpoints) sign(w http.ResponseWriter, r *http.Request, folder string) e
 		return err
 	}
 	file, problems := body.file()
+	size, _ := body.Size.Read("size", &problems)
+	problems.Check(size >= 1, "size", "must be the file's size in bytes, and at least 1")
+	problems.Check(size <= maxSize, "size", "must be at most 5 MB")
 	if err := problems.Err(); err != nil {
 		return err
 	}
 	file.id = newID()
 	file.key = folder + file.id + endings[file.mimetype]
-	link, err := e.Files.UploadURL(r.Context(), file.key, file.mimetype)
+	link, err := e.Files.UploadURL(r.Context(), file.key, file.mimetype, size)
 	if err != nil {
 		return err
 	}
@@ -89,7 +97,7 @@ func (e Endpoints) sign(w http.ResponseWriter, r *http.Request, folder string) e
 
 // uploaded starts the second step. It reads which file was uploaded, and checks that it's
 // one from this folder and that it's really there. The key says the type too, and its link
-// took no other, so none of this is left to the browser's word.
+// took no other type or size, so none of this is left to the browser's word.
 func (e Endpoints) uploaded(w http.ResponseWriter, r *http.Request, folder string) (file, error) {
 	var body body
 	if err := web.ReadJSON(w, r, &body); err != nil {

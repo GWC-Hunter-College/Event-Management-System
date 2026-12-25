@@ -1,8 +1,10 @@
 # Verification
 
-Verified clubs are the ones the public club directory shows. The `verified_clubs` table exists, per its schema comment, "for making sure clubs are allowed to be shown to account for bad actors creating random new clubs". Reading verification works; changing it doesn't exist yet.
+Verified clubs are the ones the public club directory shows. The `verified_clubs` table exists, per its schema comment, "for making sure clubs are allowed to be shown to account for bad actors creating random new clubs". Reading verification works; changing it doesn't exist yet, so a developer does it [by hand](../../database/README.md#verifying-a-club).
 
 **Reading:** [`GET /clubs?verified=true`](clubs.md#-get-clubs) (✅) returns only verified clubs. It's a data filter, not an access rule: unverified clubs are still readable through `GET /clubs` (in the new server, with [`verified=all`](clubs.md#-get-clubs)) and [`GET /clubs/{clubId}`](clubs.md#-get-clubsclubid).
+
+**Uploading:** only a verified club can [upload images](images.md#how-image-uploads-work) ([decision 19](../README.md#decisions)).
 
 **Who may verify:** the PDF's verification section only marks these routes protected (🔴). The admin requirement comes from the stub note in [`stub/lambda/admins/admins.txt`](../../infrastructure/legacy/stub/lambda/admins/admins.txt), which says admins verify clubs. This is an [open question](../README.md#open-questions).
 
@@ -38,7 +40,7 @@ Removes a club from `verified_clubs` (PDF).
 
 **Status:** ⬜ Not built. No route or handler; the delete and the admin check exist as SQL ([query group 23](../../database/README.md#23-club-verification-writes)).
 
-**Notes:** unverifying only changes directory filtering. It doesn't revoke memberships or roles.
+**Notes:** unverifying takes the club out of the public lists, and stops its uploads. The club keeps its images, memberships, and roles.
 
 **Queries** (3): 1. [`authorization/admins/is_admin/IS_admin.sql`](../../database/queries/authorization/admins/is_admin/IS_admin.sql) (auth, `403`, if unverifying is admin-only) → 2. [`clubs/verification/delete/DELETE_verified_club.sql`](../../database/queries/clubs/verification/delete/DELETE_verified_club.sql) (write) → on 0 rows: 3. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, 0 is `404`; 1 means the club wasn't verified). No transaction needed.
 

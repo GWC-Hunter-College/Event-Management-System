@@ -137,6 +137,38 @@ var authorizationQueryTests = map[string]func(*testDB){
 		}})
 		db.checkPermission(permission{path, studentThen(hunterCS), map[string]bool{shohruz: true, david: true, li: false}})
 	},
+	"authorization/clubs/is_verified/IS_club_verified.sql": func(db *testDB) {
+		const path = "authorization/clubs/is_verified/IS_club_verified.sql"
+		for club, want := range map[int]string{
+			gwc: "1", hunterCS: "1", math: "1", robotics: "1",
+			cooking: "0", drama: "0", art: "0", music: "0", hiking: "0", noClub: "0",
+		} {
+			equal(db.T, fmt.Sprintf("club %d", club), db.value(path, club), want)
+		}
+		db.run("clubs/verification/delete/DELETE_verified_club.sql", gwc)
+		db.run("clubs/verification/create/INSERT_verified_club.sql", cooking)
+		equal(db.T, "a club that lost it", db.value(path, gwc), "0")
+		equal(db.T, "a club that got it", db.value(path, cooking), "1")
+	},
+	"authorization/events/is_host_verified/IS_event_host_verified.sql": func(db *testDB) {
+		const path = "authorization/events/is_host_verified/IS_event_host_verified.sql"
+		for event, want := range map[int]string{
+			resume: "1", hackathon: "1", gameNight: "1", demoDay: "1", // hosted by GWC, Hunter CS, GWC and Robotics
+			festival: "0", musicNight: "0", noEvent: "0", // hosted by Cooking and Music
+		} {
+			equal(db.T, fmt.Sprintf("event %d", event), db.value(path, event), want)
+		}
+		// Only the host counts. A co-host's verification neither helps nor hurts.
+		db.run("events/create/INSERT_event_club_link.sql", festival, gwc, false)
+		db.run("events/create/INSERT_event_club_link.sql", resume, cooking, false)
+		equal(db.T, "a verified co-host", db.value(path, festival), "0")
+		equal(db.T, "an unverified co-host", db.value(path, resume), "1")
+		db.run("clubs/verification/delete/DELETE_verified_club.sql", gwc)
+		equal(db.T, "a host that lost it", db.value(path, resume), "0")
+		// Hunter CS, a verified co-host, doesn't take the host's place.
+		db.raw("DELETE FROM events_to_clubs WHERE fk_event_id = ? AND club_is_event_owner = TRUE", resume)
+		equal(db.T, "no host", db.value(path, resume), "0")
+	},
 	"authorization/events/can_manage/IS_student_authorized_event.sql": func(db *testDB) {
 		const path = "authorization/events/can_manage/IS_student_authorized_event.sql"
 		eventThen := func(event int) func(string) []any {

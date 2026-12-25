@@ -70,7 +70,7 @@ It never updates the email of an existing row.
 - It isn't enough for owner-only rules such as [`PUT /clubs/{clubId}/members/roles`](memberships.md#-put-clubsclubidmembersroles).
 - A duplicate copy lives in [`lambda/internal/auth/club_authorization/`](../../infrastructure/legacy/lambda/internal/auth/club_authorization/club_authorization.go). The two are identical in purpose and neither is called.
 
-**Queries** (1): 1. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, e-board or owner). The other club rules have their own checks: [`IS_club_owner.sql`](../../database/queries/authorization/clubs/is_owner/IS_club_owner.sql) (owner only, for role changes) and [`IS_club_member.sql`](../../database/queries/authorization/clubs/is_member/IS_club_member.sql) (any membership). The endpoints that use them list them.
+**Queries** (1): 1. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, e-board or owner). The other club rules have their own checks: [`IS_club_owner.sql`](../../database/queries/authorization/clubs/is_owner/IS_club_owner.sql) (owner only, for role changes), [`IS_club_member.sql`](../../database/queries/authorization/clubs/is_member/IS_club_member.sql) (any membership), and [`IS_club_verified.sql`](../../database/queries/authorization/clubs/is_verified/IS_club_verified.sql) (the club itself, for logo uploads). The endpoints that use them list them.
 
 **Code:** [`utils/auth/club_authorization.go`](../../infrastructure/legacy/utils/auth/club_authorization.go) · [query group 13](../../database/README.md#13-club-authorization)
 
@@ -90,7 +90,7 @@ It never updates the email of an existing row.
 
 - A duplicate copy lives in [`lambda/internal/auth/event_authorization/`](../../infrastructure/legacy/lambda/internal/auth/event_authorization/event_authorization.go).
 
-**Queries** (1): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, e-board or owner of any linked club). Restore uses the narrower [`IS_student_owner_club_manager.sql`](../../database/queries/authorization/events/manages_owner_club/IS_student_owner_club_manager.sql) (the owning club only). Announcements have the same two checks under [`authorization/announcements/`](../../database/queries/authorization/announcements/).
+**Queries** (1): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, e-board or owner of any linked club). Restore uses the narrower [`IS_student_owner_club_manager.sql`](../../database/queries/authorization/events/manages_owner_club/IS_student_owner_club_manager.sql) (the owning club only). Image uploads also need [`IS_event_host_verified.sql`](../../database/queries/authorization/events/is_host_verified/IS_event_host_verified.sql) (the owning club is verified). Announcements have the first two checks under [`authorization/announcements/`](../../database/queries/authorization/announcements/).
 
 **Code:** [`utils/auth/event_authorization.go`](../../infrastructure/legacy/utils/auth/event_authorization.go) · [query group 14](../../database/README.md#14-event-authorization)
 

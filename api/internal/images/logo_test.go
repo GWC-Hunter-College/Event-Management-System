@@ -81,18 +81,6 @@ func TestLogo(t *testing.T) {
 		"action": "updated", "label": "Girls Who Code @ Hunter", "actor": "11111111-1111-1111-1111-111111111111", "role": "owner", "clubs": [2],
 		"old": {"thumbnailId": "%s"}, "new": {"thumbnailId": "%s"}
 	}`, first.ImageID, second.ImageID))
-
-	// The New club form: the club first, then its logo.
-	api.Send(apitest.Newcomer, "POST", "/clubs", `{"club": {"name": "Chess Club"}}`).Want(200, `{"message": "Successfully inserted club into database", "clubId": 10}`)
-	chess, response := newLogo(api, apitest.Newcomer, 10, "image/webp", ".webp")
-	response.Want(200, logoSaved(10, chess))
-	api.WantHistory(audit.Club, 10, `{
-		"action": "created", "label": "Chess Club", "actor": "00000000-0000-0000-0000-000000000000", "role": "owner", "clubs": [10],
-		"old": null, "new": {"name": "Chess Club", "tags": []}
-	}`, fmt.Sprintf(`{
-		"action": "updated", "label": "Chess Club", "actor": "00000000-0000-0000-0000-000000000000", "role": "owner", "clubs": [10],
-		"old": {"thumbnailId": null}, "new": {"thumbnailId": "%s"}
-	}`, chess.ImageID))
 }
 
 func TestLogoRefusals(t *testing.T) {
@@ -194,16 +182,16 @@ func TestLogosAtOnce(t *testing.T) {
 func TestOneLogoAtOnce(t *testing.T) {
 	t.Parallel()
 	api := apitest.New(t)
-	link := sign(api, apitest.Maria, "/clubs/1/thumbnails", "image/png", "clubs/1/thumbnails/", ".png")
+	link := sign(api, apitest.Aaron, "/clubs/4/thumbnails", "image/png", "clubs/4/thumbnails/", ".png")
 	api.Files.Put(link.ObjectKey)
 	got := apitest.AtOnce(5, func(int) apitest.Response {
-		return api.Send(apitest.Maria, "POST", "/clubs/1/thumbnails/confirm", link.body("image/png"))
+		return api.Send(apitest.Aaron, "POST", "/clubs/4/thumbnails/confirm", link.body("image/png"))
 	})
 	if !reflect.DeepEqual(got, map[int]int{200: 5}) {
 		t.Errorf("statuses = %v, want 5 times 200", got)
 	}
-	api.WantHistory(audit.Club, apitest.Cooking, fmt.Sprintf(`{
-		"action": "updated", "label": "Cooking Club", "actor": "55555555-5555-5555-5555-555555555555", "role": "owner", "clubs": [1],
+	api.WantHistory(audit.Club, apitest.Math, fmt.Sprintf(`{
+		"action": "updated", "label": "Math Club", "actor": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "role": "owner", "clubs": [4],
 		"old": {"thumbnailId": null}, "new": {"thumbnailId": "%s"}
 	}`, link.ImageID))
 }

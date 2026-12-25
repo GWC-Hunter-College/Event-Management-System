@@ -65,9 +65,9 @@ curl http://localhost:8080/health
 | `EMS_MYSQL_DSN` | Yes | The database, as a [go-sql-driver DSN](https://github.com/go-sql-driver/mysql#dsn-data-source-name). Add `?tls=true` for a remote one. The server sets the time zone and the other options the queries need. |
 | `EMS_COGNITO_USER_POOL_ID` | Yes | The user pool that signs the tokens. The server only fetches its public keys, so it needs no AWS credentials for this. |
 | `EMS_COGNITO_CLIENT_ID` | Yes | The app client the tokens must be for. |
-| `EMS_IMAGE_BUCKET` | Yes | The private S3 bucket that holds logos, flyers and photos. |
+| `EMS_IMAGE_BUCKET` | Yes | The private S3 bucket that holds logos, flyers and photos. Browsers upload straight to it, so its CORS rules have to allow `PUT` with a `Content-Type` header, as they do today. |
 | `AWS_REGION` | Yes | The bucket's region. |
-| AWS credentials | Yes | For the links to images. The server finds them where [every AWS SDK looks](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html): variables, a profile, or the machine's role. They need `s3:GetObject` on the bucket. Signing a link doesn't call AWS, so to work on something else, any made-up values will do: the images just won't load. |
+| AWS credentials | Yes | For the links that show and upload images. The server finds them where [every AWS SDK looks](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html): variables, a profile, or the machine's role. They need `s3:GetObject` and `s3:PutObject` on the bucket's files, and `s3:ListBucket` on the bucket, because without that one S3 calls a missing file forbidden. Signing a link doesn't call AWS, so to work on something else, any made-up values will do: images just won't load or upload. |
 | `EMS_ADDR` | No | Where to listen. Default `:8080`. |
 | `EMS_ALLOWED_ORIGINS` | No | The sites whose pages may call the API, separated by commas, such as `https://clubs.example.org,http://localhost:5173`. Default `*`, every site, as today. |
 

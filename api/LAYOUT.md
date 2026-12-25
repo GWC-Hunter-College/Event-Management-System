@@ -22,7 +22,8 @@ api/
     ├── server/          the list of routes, and what every request goes through
     ├── web/             JSON: request bodies, responses and errors
     ├── auth/            who is calling: Cognito tokens, and the caller's students row
-    ├── storage/         links to image files: the Files interface, and S3 behind it
+    ├── storage/         links to show and upload image files: the Files interface, and
+    │                    S3 behind it
     ├── audit/           the edit history: who changed a club or an event, and what
     ├── clubs/           the club endpoints
     ├── events/          the event endpoints, and the event object they share

@@ -2,7 +2,7 @@
 
 Protected routes for an event's managers. The design puts them under `/auth/events/{eventId}` rather than `/clubs/{clubId}/events/{eventId}`: an event can belong to several clubs, so authorization doesn't depend on a single `clubId` in the path (PDF p. 18). The PDF's first endpoint list (pp. 11–12) shows the same operations under `/clubs/{clubId}/events/{eventId}`.
 
-**None of these routes exist.** Some of the behavior exists elsewhere, with no auth:
+**None of these routes exist in the deployed API.** Some of the behavior exists elsewhere in it, with no auth. The new server has the ones marked **In the new server** below.
 
 | Planned route | What exists today |
 | --- | --- |
@@ -37,9 +37,9 @@ Returns an event in any status (draft, posted, or cancelled) with its descriptio
   { "message": "Succesfully fetched event 42", "event": { /* event object */ } }
   ```
 
-**Open:** which statuses managers may see. An event's author gets no rights of their own ([decision 14](../README.md#decisions)).
+**In the new server:** built, `GetForManager` in [`internal/events/get.go`](../internal/events/get.go), to the proposal. An event's author gets no rights of their own ([decision 14](../README.md#decisions)).
 
-**Queries** (3): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 2. [`events/read/SELECT_event.sql`](../../database/queries/events/read/SELECT_event.sql) (read, `public_only` `FALSE`; no row is `404`) → 3. [`events/images/list/SELECT_event_images.sql`](../../database/queries/events/images/list/SELECT_event_images.sql) (read, `images`)
+**Queries** (4): 1. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → 2. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 3. [`events/read/SELECT_event.sql`](../../database/queries/events/read/SELECT_event.sql) (read, `public_only` `FALSE`) → 4. [`events/images/list/SELECT_event_images.sql`](../../database/queries/events/images/list/SELECT_event_images.sql) (read, `images`)
 
 **Plan:** PDF "Endpoints Revamp", p. 18 · [query group 24](../../database/README.md#24-authorized-event-read), reusing groups [11](../../database/README.md#11-public-and-composite-event-read) and [14](../../database/README.md#14-event-authorization)
 

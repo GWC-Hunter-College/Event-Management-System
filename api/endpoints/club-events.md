@@ -186,6 +186,8 @@ Lists a club's drafted events for its e-board and owners (PDF: check the caller'
 
   Drafts may have no flyer (`thumbnailUrl` absent), which the step-1 panel shows as "no flyer yet".
 
+**In the new server:** built, `Drafts` in [`internal/events/list.go`](../internal/events/list.go), to the proposal. A co-host's e-board can edit the draft, so it's in that club's list too.
+
 **Status:** ⬜ Not built. The legacy `SELECT_club_events.sql` is status-parameterized, but its only handler always passes `posted`. The module's drafts query fixes the status to `draft` in the SQL, so no caller can choose it ([query group 21](../../database/README.md#21-club-draft-events)).
 
 **Known issues:**

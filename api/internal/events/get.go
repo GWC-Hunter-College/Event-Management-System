@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
 )
@@ -19,6 +20,19 @@ func (e Endpoints) Get(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return e.writeEvent(w, r, id, true)
+}
+
+// GetForManager is GET /auth/events/{eventId}. It returns an event in any status, drafts
+// included, to the e-board and owners of its clubs.
+func (e Endpoints) GetForManager(w http.ResponseWriter, r *http.Request, caller auth.Caller) error {
+	id, err := web.ID(r, "eventId")
+	if err != nil {
+		return err
+	}
+	if err := RequireManager(r.Context(), e.DB, caller.ID, id); err != nil {
+		return err
+	}
+	return e.writeEvent(w, r, id, false)
 }
 
 // writeEvent answers with one event. With publicOnly, only a posted or cancelled one.

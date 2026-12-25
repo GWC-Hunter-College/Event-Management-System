@@ -299,7 +299,7 @@ Endpoints that run more than one statement. Each "in one transaction" workflow r
 
 **Edit history.** Every endpoint that creates, edits, posts, cancels, deletes, or restores a club, an event, or an announcement also records it. The last two statements of its transaction are `SELECT_actor_role` → `INSERT_audit_entry`, which the table leaves out. If the entry can't be written, the change rolls back too, so the history has no gaps. This makes the single-statement deletes and restores two-step transactions. [Group 33](#33-edit-history) says what an entry holds.
 
-Reads with a follow-up check, not a transaction: `GET /events/{eventId}` is `SELECT_event` (`public_only` `TRUE`, no row is `404`) then `SELECT_event_images`. `GET /auth/events/{eventId}` is the can-manage-event check, then the same two with `public_only` `FALSE`. The gallery routes run `SELECT_event_status` first (public routes need `posted` or `cancelled`).
+Reads with a follow-up check, not a transaction: `GET /events/{eventId}` is `SELECT_event` (`public_only` `TRUE`, no row is `404`) then `SELECT_event_images`. `GET /auth/events/{eventId}` is `SELECT_event_status` (no row is `404`), the can-manage-event check (`403`), then the same two with `public_only` `FALSE`. The gallery routes run `SELECT_event_status` first (public routes need `posted` or `cancelled`).
 
 **Where a SQL header names more callers than this table.** A few file headers list endpoints that the orders above don't need, because an earlier statement already settles the answer. The endpoint docs follow this table. The headers are to be corrected the next time those files change (this pass changed docs only):
 

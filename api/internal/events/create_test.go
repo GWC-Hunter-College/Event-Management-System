@@ -85,6 +85,18 @@ func TestCreateDraft(t *testing.T) {
 			t.Errorf("a draft is public: GET %s = %d %s", path, response.Status, response.Body)
 		}
 	}
+	// Only its managers can read it.
+	api.Get(apitest.James, "/auth/events/13").Want(200, `{
+		"message": "Successfully fetched event 13",
+		"event": {
+			"id": 13, "authorId": "66666666-6666-6666-6666-666666666666", "title": "Bake Sale",
+			"location": null, "rsvpLink": null, "status": "draft",
+			"startDate": "2026-10-30T22:00:00Z", "endDate": "2026-10-31T00:30:00Z", "timezone": "Asia/Kolkata",
+			"createdAt": "2026-10-15T15:30:00Z", "updatedAt": "2026-10-15T15:30:00Z",
+			"description": null, "imageCount": 0, "images": [],
+			"owners": {"owner": {"id": 1, "name": "Cooking Club"}, "associates": []}
+		}
+	}`)
 	const history = `{
 		"action": "created", "label": "%s", "actor": "%s", "role": "%s", "clubs": [1], "old": null,
 		"new": {

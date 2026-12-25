@@ -160,13 +160,13 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | **Club events** | | | | | | | | |
 | 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | [Built](internal/events/list.go) | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
 | 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. In the new server, it can be posted at once. | 🟨 | [Built](internal/events/create.go) | Now | 7 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
-| 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
+| 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | [Built](internal/events/list.go) | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
 | **Events** | | | | | | | | |
 | 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | [Built](internal/events/list.go) | Now | 1 | [events.md](endpoints/events.md#-get-events) |
 | 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | [Built](internal/events/get.go) | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
 | 🟢 | GET | `/events/{eventId}/images` | Public gallery for a posted event. | ⬜ | | Later | 2 | [events.md](endpoints/events.md#-get-eventseventidimages) |
 | **Event management (`/auth/events`)** | | | | | | | | |
-| 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | | Now | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
+| 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | [Built](internal/events/get.go) | Now | 4 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
 | 🔴 | GET | `/auth/events/{eventId}/images` | Returns an event's images, drafts included, for its managers. | ⬜ | | Later | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventidimages) |
 | 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | | Now | 10 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
 | 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
@@ -276,7 +276,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 - Should the protected event routes be `/auth/events/{eventId}/...` (the revamp) or the current club-scoped media paths? Either way, keep one upload signer.
 - What can `PATCH /auth/events/{eventId}` change (fields, associate clubs), and what are the publish rules? (Concurrent edits are last-write-wins for now, and deleting is a soft delete: [schema decisions](../database/docs/schema-review.md#decisions) 4 and 6.)
-- Where do managers get drafts: from `GET /clubs/{clubId}/events` (what the frontend expects) or a protected `GET /clubs/{clubId}/events/drafts` (the PDF)? [coverage.md](coverage.md#m1-drafts-in-public-lists) recommends the protected route. Which statuses may `GET /auth/events/{eventId}` return?
 - Member lists: which fields and pagination does `GET /clubs/{clubId}/members` need, may ordinary members see the list at all (without emails, per [decision 6](#decisions)), and is `/eboard` a separate endpoint or a filter on it?
 
 **Clubs**

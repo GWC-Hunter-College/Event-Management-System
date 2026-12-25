@@ -117,7 +117,26 @@ func (t *Tx) Exec(ctx context.Context, query Query) (sql.Result, error) {
 // back everything run did, and returns that error or carries on panicking.
 //
 // To hold a row still between the read and the write, read it with FOR UPDATE.
+//
+// When two transactions each wait for the other, MySQL undoes one of them so that the
+// other can finish. WithTx then runs that one again, up to three times in all. So run
+// must be fit to start over: it does nothing that a rollback wouldn't undo.
 func (c *Client) WithTx(ctx context.Context, run func(tx *Tx) error) (err error) {
+	const attempts = 3
+	for range attempts {
+		if err = c.runTx(ctx, run); !deadlocked(err) {
+			return err
+		}
+	}
+	return err
+}
+
+func deadlocked(err error) bool {
+	var refused *mysql.MySQLError
+	return errors.As(err, &refused) && refused.Number == 1213
+}
+
+func (c *Client) runTx(ctx context.Context, run func(tx *Tx) error) (err error) {
 	tx, err := c.conn.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
@@ -171,6 +190,7 @@ func exec(ctx context.Context, conn sqlx.ExecerContext, query Query) (sql.Result
 func (c *Client) ExecMulti(ctx context.Context, queries []Query) ([]sql.Result, error) {
 	var results []sql.Result
 	err := c.WithTx(ctx, func(tx *Tx) error {
+		results = nil // there are some already if this is a second attempt
 		for _, query := range queries {
 			result, err := tx.Exec(ctx, query)
 			if err != nil {

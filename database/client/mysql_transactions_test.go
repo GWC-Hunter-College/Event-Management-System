@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -78,6 +80,48 @@ func TestWithTxOnMySQL(t *testing.T) {
 	}()
 	db.unchanged("after a failure and a panic", before)
 	db.run("events/update/UPDATE_event.sql", "The row is free again", nil, nil, day(1, 0, 0), day(2, 0, 0), "UTC", resume)
+}
+
+// Two transactions that rename the same two clubs in opposite orders. Each changes its
+// first club before the other gets to its second, so neither can finish until one is undone.
+func TestDeadlock(t *testing.T) {
+	t.Parallel()
+	db := newDB(t)
+	ctx := context.Background()
+	var firstClubs sync.WaitGroup
+	firstClubs.Add(2)
+	var runs atomic.Int32
+	rename := func(prefix string, clubs ...int) error {
+		started := false
+		return db.client.WithTx(ctx, func(tx *Tx) error {
+			runs.Add(1)
+			for _, club := range clubs {
+				if _, err := tx.Exec(ctx, NewQuery("clubs/update/UPDATE_club.sql", fmt.Sprint(prefix, club), club)); err != nil {
+					return err
+				}
+				if !started {
+					started = true
+					firstClubs.Done()
+					firstClubs.Wait()
+				}
+			}
+			return nil
+		})
+	}
+	results := make(chan error, 2)
+	go func() { results <- rename("A", gwc, art) }()
+	go func() { results <- rename("B", art, gwc) }()
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	equal(t, "times they ran, together", runs.Load(), int32(3))
+	// The one that ran again was the last to finish, and none of the other's names are left.
+	names := db.rawIDs("SELECT LEFT(name, 1) FROM clubs WHERE id IN (?, ?)", gwc, art)
+	if names[0] != names[1] || !strings.Contains("AB", names[0]) {
+		t.Errorf("the clubs' names start with %v, want one transaction's", names)
+	}
 }
 
 func (db *testDB) commit(flow step) {

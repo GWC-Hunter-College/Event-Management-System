@@ -105,10 +105,17 @@ func (db *testDB) at(now time.Time) *testDB {
 }
 
 // tx runs statements in one real transaction, through the client's own helper: it
-// commits when run returns nil, and rolls back otherwise.
+// commits when run returns nil, and rolls back otherwise. A deadlock is a failure here,
+// where the helper would have run it again.
 func (db *testDB) tx(run func(tx runner) error) error {
-	ctx := context.Background()
-	return db.client.WithTx(ctx, func(tx *Tx) error { return run(db.runs(ctx, tx)) })
+	ctx, ran := context.Background(), false
+	return db.client.WithTx(ctx, func(tx *Tx) error {
+		if ran {
+			return errors.New("the transaction deadlocked")
+		}
+		ran = true
+		return run(db.runs(ctx, tx))
+	})
 }
 
 // runs records which query files conn runs.

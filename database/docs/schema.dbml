@@ -158,7 +158,7 @@ Table club_members {
 
 Table verified_clubs {
   fk_club_id int [pk, not null]
-  Note: '''Clubs approved for the public directory (GET /clubs?verified=true). A filter, not a role. MySQL table comment: "Table for making sure clubs are allowed to be shown to account for bad actors creating random new clubs".'''
+  Note: '''Clubs approved for the public directory (GET /clubs?verified=true). Only they can upload images. Not a role. MySQL table comment: "Table for making sure clubs are allowed to be shown to account for bad actors creating random new clubs".'''
 }
 
 Table topics {

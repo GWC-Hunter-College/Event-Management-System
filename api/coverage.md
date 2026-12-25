@@ -143,7 +143,7 @@ The endpoint work the existing UI is waiting on, in the order the screens depend
 | `?draft=:eventId` prefills the form | [`GET /auth/events/{eventId}`](endpoints/event-management.md#-get-autheventseventid) | ⬜ | Now | Today it searches the public club list, which has no drafts (M1). |
 | Title, dates and times, location, RSVP link, description | [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) | 🟨 | Now | Broken SQL; the body also fails validation (M2). The form has no timezone field and reads typed times as `America/New_York`. |
 | "SAVE DRAFT" and "POST EVENT" | [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) with `status`; [`PATCH /auth/events/{eventId}`](endpoints/event-management.md#-patch-autheventseventid) for a resumed draft | 🟨 / ⬜ | Now | Resuming a draft creates a second event instead of updating it (M12). |
-| Flyer dropzone and alt text | [`POST /auth/events/{eventId}/thumbnails`](endpoints/event-management.md#-post-autheventseventidthumbnails) (today [`POST /clubs/{clubId}/events/{eventId}/thumbnails`](endpoints/images.md#-post-clubsclubideventseventidthumbnails)), then [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) | ⬜ / ✅ / ⬜ | Now | The form sends a `blob:` URL as `flyer` instead (M11). |
+| Flyer dropzone and alt text | [`POST /auth/events/{eventId}/thumbnails`](endpoints/event-management.md#-post-autheventseventidthumbnails) (today [`POST /clubs/{clubId}/events/{eventId}/thumbnails`](endpoints/images.md#-post-clubsclubideventseventidthumbnails)), then [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) | ⬜ / ✅ / ⬜ | Now | The form sends a `blob:` URL as `flyer` instead (M11). The hosting club has to be verified ([decision 19](README.md#decisions)). |
 | "More photos for this event" (SOON, "This feature isn't available yet") | [`POST /auth/events/{eventId}/images`](endpoints/event-management.md#-post-autheventseventidimages) and its confirm step | ⬜ | Later | |
 | "Co-hosting clubs" (SOON, "This feature isn't available yet") | `associates` on [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) and [`PATCH /auth/events/{eventId}`](endpoints/event-management.md#-patch-autheventseventid) | 🟨 / ⬜ | Later | No screen shows co-hosts yet, although event objects include `owners.associates`. |
 | Live preview | — | — | | Client-side. |
@@ -156,7 +156,7 @@ The endpoint work the existing UI is waiting on, in the order the screens depend
 | --- | --- | --- | --- | --- |
 | Name and description; redirect to the new club page | [`POST /clubs`](endpoints/clubs.md#-post-clubs) | ✅ | Now | The creator doesn't become the owner, so the new club page has no Manage tab or "+ NEW EVENT" (M4). |
 | Topics (up to three from a fixed list) | [`POST /clubs`](endpoints/clubs.md#-post-clubs) `tags` | ✅ | Now | Sent but ignored; there's no club tags table (M13). The form sends uppercase labels; the API takes lowercase keys ([decision 5](README.md#decisions)). |
-| Logo dropzone | [`POST /clubs/{clubId}/thumbnails`](endpoints/images.md#-post-clubsclubidthumbnails), then [`POST /clubs/{clubId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) | ✅ / ⬜ | Now | The form sends a `blob:` URL as `logo` instead (M7, M13). |
+| Logo dropzone | [`POST /clubs/{clubId}/thumbnails`](endpoints/images.md#-post-clubsclubidthumbnails), then [`POST /clubs/{clubId}/thumbnails/confirm`](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) | ✅ / ⬜ | Now | The form sends a `blob:` URL as `logo` instead (M7, M13). A new club isn't verified, so it can't upload one yet ([decision 19](README.md#decisions)). |
 | "How it looks on Discover" preview | — | — | | Client-side. |
 
 ### `/auth` Auth debug
@@ -273,6 +273,7 @@ Changes the frontend needs to match the proposed contracts and the [decisions](R
 | A resumed draft is saved or posted with `PATCH`, never with `status: "draft"` on a posted event. | `src/pages/EventForm.tsx` | M12, decision 2. |
 | The flyer and logo go through the upload flows; `altText` is sent with the flyer confirm. | `src/pages/EventForm.tsx`, `src/pages/ClubForm.tsx` | M7, M11, M13, decision 4. |
 | The upload flow sends the file's `size`, and the forms turn down a file over 5 MB before asking for a link. | `src/pages/EventForm.tsx`, `src/pages/ClubForm.tsx` | Decision 18. |
+| The New club form says that a logo can be added once the club is verified, instead of taking one. The New event form does the same for the flyer when the hosting club isn't verified. Adding a logo later needs a screen, such as an edit-club page. | `src/pages/ClubForm.tsx`, `src/pages/EventForm.tsx` | Decision 19: the upload would be a `403`. |
 | Unknown statuses aren't mapped to `draft`. | `src/types/events.ts` (`fromJsonEvent`) | M10. |
 
 ## GWC website
@@ -289,7 +290,7 @@ No new endpoint is needed: the site uses the public club routes. CORS already al
 
 ## Admin
 
-The planning PDF has an admin page for verifying clubs and managing admins. The frontend has no admin route or admin UI, and doesn't call `GET /me`. So every [admin route](endpoints/admins.md) and [verification write](endpoints/verification.md) is **Later**. When an admin page is built, the frontend needs to know whether the viewer is an admin; the proposal is an `isAdmin` field on [`GET /me`](endpoints/me.md#-get-me) rather than a separate endpoint.
+The planning PDF has an admin page for verifying clubs and managing admins. The frontend has no admin route or admin UI, and doesn't call `GET /me`. So every [admin route](endpoints/admins.md) and [verification write](endpoints/verification.md) is **Later**, and until then a developer [verifies clubs by hand](../database/README.md#verifying-a-club). When an admin page is built, the frontend needs to know whether the viewer is an admin; the proposal is an `isAdmin` field on [`GET /me`](endpoints/me.md#-get-me) rather than a separate endpoint.
 
 ## Schema needs
 

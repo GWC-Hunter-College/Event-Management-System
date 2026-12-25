@@ -123,7 +123,7 @@ Returns a presigned upload URL for an event thumbnail (PDF: `?filetype=<FILETYPE
 
 **In the new server:** built, `SignFlyer` in [`internal/images/flyer.go`](../internal/images/flyer.go), to the proposal, with the [rules for every upload](images.md#how-image-uploads-work). Its body needs the file's `size` too. The club-scoped signer isn't built there.
 
-**Queries** (2): 1. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → 2. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → then the S3 presign (no query). Its confirm step is [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](images.md#-post-clubsclubideventseventidthumbnailsconfirm).
+**Queries** (3): 1. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → 2. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 3. [`authorization/events/is_host_verified/IS_event_host_verified.sql`](../../database/queries/authorization/events/is_host_verified/IS_event_host_verified.sql) (auth, `403`) → then the S3 presign (no query). Its confirm step is [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](images.md#-post-clubsclubideventseventidthumbnailsconfirm).
 
 **Plan:** PDF "Endpoints Revamp", p. 18 · [query group 27](../../database/README.md#27-club-and-event-thumbnail-metadata-assignment) for the confirm step
 
@@ -137,7 +137,7 @@ Returns a presigned upload URL for an event gallery image; the body includes `fi
 
 **Need: Later.** The New event form's "More photos for this event" row and the Event page's manager add-photo tile both show "SOON". When built, it takes the same body and returns the same shape as the built club-scoped signer.
 
-**Queries** (2): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 2. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → then the S3 presign (no query). Its confirm step is [`POST /clubs/{clubId}/events/{eventId}/images/confirm`](images.md#-post-clubsclubideventseventidimagesconfirm).
+**Queries** (3): 1. [`authorization/events/can_manage/IS_student_authorized_event.sql`](../../database/queries/authorization/events/can_manage/IS_student_authorized_event.sql) (auth, `403`) → 2. [`events/read/SELECT_event_status.sql`](../../database/queries/events/read/SELECT_event_status.sql) (read, no row is `404`) → 3. [`authorization/events/is_host_verified/IS_event_host_verified.sql`](../../database/queries/authorization/events/is_host_verified/IS_event_host_verified.sql) (auth, `403`) → then the S3 presign (no query). Its confirm step is [`POST /clubs/{clubId}/events/{eventId}/images/confirm`](images.md#-post-clubsclubideventseventidimagesconfirm).
 
 **Plan:** PDF "Endpoints Revamp", p. 18 · [query group 15](../../database/README.md#15-event-image-metadata-confirmation)
 

@@ -289,8 +289,8 @@ Endpoints that run more than one statement. Each "in one transaction" workflow r
 | `PATCH /auth/events/{eventId}` | `SELECT_event_for_update` (locks the row; no row is `404`) → merge → `UPDATE_event` → `UPSERT_event_description` if sent → if `associates` sent: `DELETE_event_associates` → `INSERT_event_club_link` × n → if `status` sent and differs from the current one: `UPDATE_event_status_posted` or `UPDATE_event_status_cancelled` (0 rows is `400`) → commit → `SELECT_event` (`public_only` `FALSE`) and `SELECT_event_images` for the response | One transaction, after the can-manage-event check (`403`). A `status` equal to the current one skips the status update. |
 | `DELETE /auth/events/{eventId}` | `UPDATE_event_soft_delete` | One statement. 0 rows is `404`. |
 | `POST /auth/events/{eventId}/restore` | `IS_student_owner_club_manager` or `IS_admin` (`403`) → `UPDATE_event_restore`. On 0 rows, `SELECT_event_deletion`: no row is `404`, not deleted is `409`, deleted 30 or more days ago is `410`. Then `SELECT_event` (`public_only` `FALSE`) and `SELECT_event_images` for the response | One statement does the restore; the window check is in its `WHERE` clause. |
-| `POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm` | `SELECT_event_for_update` (no row is `404`) → `INSERT_image` (`event-thumbnail`, owner club, caller, alt text) → `UPDATE_event_thumbnail` → `UPDATE_image_soft_delete_if_unused` for the old flyer, if there was one | One transaction, after `SELECT_event_status` (`404`), the can-manage-event check (`403`) and the S3 existence check. |
-| `POST /clubs/{clubId}/thumbnails/confirm` | `SELECT_club_logo_for_update` (no row is `404`) → `INSERT_image` (`club-thumbnail`) → `UPDATE_club_logo` → `UPDATE_image_soft_delete_if_unused` for the old logo, if any | One transaction, after `EXISTS_club` (`404`), the can-manage-club check (`403`) and the S3 existence check. |
+| `POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm` | `SELECT_event_for_update` (no row is `404`) → `INSERT_image` (`event-thumbnail`, owner club, caller, alt text) → `UPDATE_event_thumbnail` → `UPDATE_image_soft_delete_if_unused` for the old flyer, if there was one | One transaction, after `SELECT_event_status` (`404`), the can-manage-event check (`403`), the verified-host check (`403`) and the S3 existence check. |
+| `POST /clubs/{clubId}/thumbnails/confirm` | `SELECT_club_logo_for_update` (no row is `404`) → `INSERT_image` (`club-thumbnail`) → `UPDATE_club_logo` → `UPDATE_image_soft_delete_if_unused` for the old logo, if any | One transaction, after `EXISTS_club` (`404`), the can-manage-club check (`403`), the verified-club check (`403`) and the S3 existence check. |
 | `POST /clubs/{clubId}/events/{eventId}/images/confirm` | `SELECT_event_for_update` (for `owner_club_id`; no row is `404`) → `INSERT_image` (`event-image`) → `INSERT_event_image` | One transaction. Replaces the legacy handler's two separate commits. |
 | `DELETE /images/{imageId}` (takedown) | `SELECT_image` (no row is `404`; `fk_club_id` for the check) → `UPDATE_clubs_clear_logo` → `UPDATE_events_clear_thumbnail` → `DELETE_event_image_links` → `UPDATE_image_soft_delete` | One transaction, after the can-manage-club check on the owning club, or `IS_admin`. An admin's purge deletes the S3 object once the file has been deleted for more than 30 days. |
 | `PUT /clubs/{clubId}/members/roles` | `SELECT_club_owners_for_update` → `UPDATE_club_member_role`. On 0 rows: `IS_club_member` (0 is `404`); otherwise, if the member already has that role, `200`; else `409` (last owner) | One transaction, after `EXISTS_club` and `IS_club_owner` for the caller (`403`). Locking the club and its owner rows stops two owners demoting each other at once. |
@@ -386,6 +386,22 @@ There's no endpoint for creating the first admin: `POST /admins` needs an admin 
 3. Check it: `SELECT fk_student_id FROM admins;`
 
 From then on, admins add and remove each other through `POST /admins` and `DELETE /admins/{studentId}`, and [`DELETE_admin.sql`](queries/admins/delete/DELETE_admin.sql) never removes the last one.
+
+## Verifying a club
+
+The [endpoints that verify and unverify clubs](../api/endpoints/verification.md) aren't built yet. Until they are, a developer does it by hand, with an account that can write to the database. The club's id is in the address of its page, such as `/club/7`:
+
+```sql
+INSERT INTO verified_clubs (fk_club_id) VALUES (7);
+```
+
+An error about a foreign key means there's no such club, and one about a duplicate entry means it's verified already. To take it back:
+
+```sql
+DELETE FROM verified_clubs WHERE fk_club_id = 7;
+```
+
+Verified clubs are in the public lists, and only they can upload images ([decisions 17 and 19](../api/README.md#decisions)).
 
 ## Shared application query access
 
@@ -533,6 +549,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 **Status:** ✅ · **Endpoints:** ⬜ [`POST` and `DELETE /clubs/{clubId}/verification`](../api/endpoints/verification.md).
 **Files:** `clubs/verification/create/INSERT_verified_club.sql`, `delete/DELETE_verified_club.sql`. Verifying twice is a no-op.
+**Notes:** Until the endpoints exist, it's done by hand: see [Verifying a club](#verifying-a-club).
 
 ### 24. Authorized event read
 
@@ -552,7 +569,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 
 ### 27. Club and event thumbnail metadata assignment
 
-**Status:** ✅ · **Endpoints:** ⬜ [`POST /clubs/{clubId}/thumbnails/confirm`](../api/endpoints/images.md#-post-clubsclubidthumbnailsconfirm), ⬜ [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](../api/endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm). The signers (✅ `POST /clubs/{clubId}/thumbnails`, ✅ `.../events/{eventId}/thumbnails`, ⬜ `POST /auth/events/{eventId}/thumbnails`) need only the role checks and `EXISTS_club` or `SELECT_event_status`.
+**Status:** ✅ · **Endpoints:** ⬜ [`POST /clubs/{clubId}/thumbnails/confirm`](../api/endpoints/images.md#-post-clubsclubidthumbnailsconfirm), ⬜ [`POST /clubs/{clubId}/events/{eventId}/thumbnails/confirm`](../api/endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm). The signers (✅ `POST /clubs/{clubId}/thumbnails`, ✅ `.../events/{eventId}/thumbnails`, ⬜ `POST /auth/events/{eventId}/thumbnails`) need only `EXISTS_club` or `SELECT_event_status`, the role checks, and the verified checks.
 **Files:** `clubs/thumbnails/confirm/*`, `events/thumbnails/confirm/UPDATE_event_thumbnail.sql`, `events/update/SELECT_event_for_update.sql`, `images/create/INSERT_image.sql`, `images/release/UPDATE_image_soft_delete_if_unused.sql`.
 
 ### 28. Image deletion

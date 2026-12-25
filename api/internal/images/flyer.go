@@ -1,6 +1,7 @@
 package images
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -14,6 +15,22 @@ import (
 
 func flyerFolder(event int) string { return fmt.Sprintf("events/%d/thumbnails/", event) }
 
+// requireFlyerUploader lets the e-board and owners of an event's clubs through, if the
+// club that hosts it is verified. Whether its co-hosts are makes no difference.
+func (e Endpoints) requireFlyerUploader(ctx context.Context, student string, event int) error {
+	if err := events.RequireManager(ctx, e.DB, student, event); err != nil {
+		return err
+	}
+	var verified bool
+	if err := e.DB.Get(ctx, &verified, client.NewQuery("authorization/events/is_host_verified/IS_event_host_verified.sql", event)); err != nil {
+		return err
+	}
+	if !verified {
+		return web.Forbidden("Only verified clubs can upload images, and this event's host club isn't verified")
+	}
+	return nil
+}
+
 // SignFlyer is POST /auth/events/{eventId}/thumbnails: a link to upload an event's new
 // flyer.
 func (e Endpoints) SignFlyer(w http.ResponseWriter, r *http.Request, caller auth.Caller) error {
@@ -21,7 +38,7 @@ func (e Endpoints) SignFlyer(w http.ResponseWriter, r *http.Request, caller auth
 	if err != nil {
 		return err
 	}
-	if err := events.RequireManager(r.Context(), e.DB, caller.ID, event); err != nil {
+	if err := e.requireFlyerUploader(r.Context(), caller.ID, event); err != nil {
 		return err
 	}
 	return e.sign(w, r, flyerFolder(event))
@@ -39,7 +56,7 @@ func (e Endpoints) ConfirmFlyer(w http.ResponseWriter, r *http.Request, caller a
 		return err
 	}
 	ctx := r.Context()
-	if err := events.RequireManager(ctx, e.DB, caller.ID, event); err != nil {
+	if err := e.requireFlyerUploader(ctx, caller.ID, event); err != nil {
 		return err
 	}
 	flyer, err := e.uploaded(w, r, flyerFolder(event))

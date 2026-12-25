@@ -109,7 +109,7 @@ A JWT tells you *who* the caller is. Roles live in MySQL, and a handler only enf
 
 [`GET /me/clubs`](endpoints/me.md#-get-meclubs) reports one role per club, `owner` over `eboard` over `member`, because the deployed schema doesn't make the flags mutually exclusive.
 
-The table above is the deployed (legacy) schema. In the [baseline schema](../database/migrations/schema/2026_09_29_baseline_up.sql), `club_members` has one `role` column, `member`, `eboard`, or `owner`, so a member has exactly one role ([decision 11](#decisions)). The e-board list is `role IN ('eboard', 'owner')`. Admins are still rows in `admins`. A verified club (a row in `verified_clubs`) is a directory filter, not a role, and `events_to_clubs.club_is_event_owner` marks an event's host club, not a user role.
+The table above is the deployed (legacy) schema. In the [baseline schema](../database/migrations/schema/2026_09_29_baseline_up.sql), `club_members` has one `role` column, `member`, `eboard`, or `owner`, so a member has exactly one role ([decision 11](#decisions)). The e-board list is `role IN ('eboard', 'owner')`. Admins are still rows in `admins`. Being verified (a row in `verified_clubs`) isn't a role either: it puts a club in the public lists, and lets it upload images ([decisions 17 and 19](#decisions)). `events_to_clubs.club_is_event_owner` marks an event's host club, not a user role.
 
 **Today, 🔴 routes check identity only. No deployed route enforces an e-board, owner, or admin role.**
 
@@ -169,8 +169,8 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | [Built](internal/events/get.go) | Now | 4 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
 | 🔴 | GET | `/auth/events/{eventId}/images` | Returns an event's images, drafts included, for its managers. | ⬜ | | Later | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventidimages) |
 | 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | [Built](internal/events/update.go) | Now | 13 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
-| 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | [Built](internal/images/flyer.go) | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
-| 🔴 | POST | `/auth/events/{eventId}/images` | Presigned upload for an event gallery image. | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidimages) |
+| 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | [Built](internal/images/flyer.go) | Now | 3 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
+| 🔴 | POST | `/auth/events/{eventId}/images` | Presigned upload for an event gallery image. | ⬜ | | Later | 3 | [event-management.md](endpoints/event-management.md#-post-autheventseventidimages) |
 | 🔴 | DELETE | `/auth/events/{eventId}` | Deletes an event (soft delete). | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-delete-autheventseventid) |
 | 🔴 | POST | `/auth/events/{eventId}/restore` | Restores an event deleted less than 30 days ago (owning club's e-board or owners, or an admin). Proposed; not in the PDF. | ⬜ | | Later | 6 | [event-management.md](endpoints/event-management.md#-post-autheventseventidrestore) |
 | **Announcements** (Proposed; not in the PDF) | | | | | | | | |
@@ -183,12 +183,12 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | DELETE | `/auth/announcements/{announcementId}` | Deletes an announcement (soft delete). | ⬜ | | Later | 2 | [announcements.md](endpoints/announcements.md#-delete-authannouncementsannouncementid) |
 | 🔴 | POST | `/auth/announcements/{announcementId}/restore` | Restores an announcement deleted less than 30 days ago. | ⬜ | | Later | 5 | [announcements.md](endpoints/announcements.md#-post-authannouncementsannouncementidrestore) |
 | **Images** | | | | | | | | |
-| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. In the new server, only for the club's e-board and owners. | ✅ | [Built](internal/images/logo.go) | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
-| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | [Built](internal/images/logo.go) | Now | 8 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
-| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails` | Presigned S3 upload URL for an event thumbnail. The new server has `/auth/events/{eventId}/thumbnails` instead. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnails) |
-| 🔴 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails/confirm` | Attaches an uploaded thumbnail to its event. | ⬜ | [Built](internal/images/flyer.go) | Now | 8 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) |
-| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images` | Presigned S3 upload URL for an event gallery image. | ✅ | | Later | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimages) |
-| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images/confirm` | Records an uploaded gallery image. Fails on warm invocations. | 🟨 | | Later | 4 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimagesconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. In the new server, only for a verified club's e-board and owners. | ✅ | [Built](internal/images/logo.go) | Now | 3 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
+| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | [Built](internal/images/logo.go) | Now | 9 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails` | Presigned S3 upload URL for an event thumbnail. The new server has `/auth/events/{eventId}/thumbnails` instead. | ✅ | | Now | 3 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnails) |
+| 🔴 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails/confirm` | Attaches an uploaded thumbnail to its event. | ⬜ | [Built](internal/images/flyer.go) | Now | 9 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images` | Presigned S3 upload URL for an event gallery image. | ✅ | | Later | 3 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimages) |
+| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images/confirm` | Records an uploaded gallery image. Fails on warm invocations. | 🟨 | | Later | 5 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimagesconfirm) |
 | 🟢 | GET | `/clubs/{clubId}/events/{eventId}/images` | Lists gallery images with signed URLs. Broken: missing SQL file. | 🟨 | | Later | 2 | [images.md](endpoints/images.md#-get-clubsclubideventseventidimages) |
 | 🔴 | DELETE | `/images/{imageId}` | Deletes an image. | ⬜ | | Later | 7 | [images.md](endpoints/images.md#-delete-imagesimageid) |
 | **Admins** | | | | | | | | |
@@ -235,7 +235,7 @@ An item-by-item comparison of the PDF's 35-item "Endpoints Revamp" with the code
 
 ## Decisions
 
-Product decisions. 1–12 were taken on 2026-09-29, and 13–18 in December 2026. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
+Product decisions. 1–12 were taken on 2026-09-29, and 13–19 in December 2026. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
 
 1. **Default event status.** When the create-event body omits `status`, the event is created as a draft. The design-mode mock, which defaults to `posted`, changes to match.
 2. **Status transitions.** Statuses are `draft`, `posted`, and `cancelled`: the life of an event that still exists. Allowed: `draft → posted`, `posted → cancelled`, and `cancelled → posted`. Nothing goes back to `draft`. There's no `archived` status. [`DELETE /auth/events/{eventId}`](endpoints/event-management.md#-delete-autheventseventid) soft-deletes an event in any status: it sets `deleted_at`, and every read skips the event from then on. It can be restored for 30 days (decision 9), and after that an admin's purge removes it for good (decision 8). Updated 2026-09-29 by the [schema decisions](../database/docs/schema-review.md#decisions). See [Event status](endpoints/events.md#event-status).
@@ -261,6 +261,7 @@ Product decisions. 1–12 were taken on 2026-09-29, and 13–18 in December 2026
     - `GET /me/clubs` and `GET /me/events` always include the student's unverified clubs.
     - Club objects keep their `verified` field, so the frontend can show a badge.
 18. **An uploaded image can have up to 5 MB.** The form sends the file's size with its request for an upload link, and the link works only for a file of that size. See [how image uploads work](endpoints/images.md#how-image-uploads-work).
+19. **Only verified clubs can upload images.** For an event's flyer, it's the event's host club that has to be verified. Anyone else gets a `403` that says so. A club that stops being verified keeps the images it has.
 
 ## Open questions
 
@@ -270,7 +271,7 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 - How does `PUT /clubs/{clubId}/members/roles` say which member to change? (Who may change roles is [decision 6](#decisions).) The proposal puts `studentId` in the body.
 - Admins: what does "their id and clubs" in `GET /admins` mean? (Bootstrapping and the last admin are [decision 12](#decisions).)
-- Who may verify and unverify clubs? The PDF only marks those routes protected; the admins stub note says admins do it.
+- Who may verify and unverify clubs? The PDF only marks those routes protected; the admins stub note says admins do it. Uploads depend on it now ([decision 19](#decisions)), and until there's an endpoint, a developer [verifies a club by hand](../database/README.md#verifying-a-club).
 - Which token should clients send? The handlers read `email` from the token, but the access token the frontend sends has none.
 
 **Events**

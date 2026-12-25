@@ -137,7 +137,7 @@ Creates a club and its `club_info` row in one transaction (`ExecInsertQuery`). T
   }
   ```
 
-  `tags` is optional: at most 3 keys from the [topic list](#proposed-club-object); an unknown key or a fourth tag is `400`. `logo` isn't accepted: the form uploads it after creation through the [logo flow](images.md#how-image-uploads-work).
+  `tags` is optional: at most 3 keys from the [topic list](#proposed-club-object); an unknown key or a fourth tag is `400`. `logo` isn't accepted: it goes through the [logo flow](images.md#how-image-uploads-work), once the club is verified ([decision 19](../README.md#decisions)).
 - **Response `200`:** unchanged, `{"message": "Successfully inserted club into database", "clubId": 7}`.
 - **Writes:** `clubs`, `club_info`, the tags, and an owner membership for the caller (`role = 'owner'`), in one transaction.
 - **Errors:** as today, plus `409` for a duplicate name instead of `500`.

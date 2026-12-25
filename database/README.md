@@ -1,6 +1,6 @@
 # Database module
 
-The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 83 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). Nothing calls it yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/), and the module has no migration runner.
+The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 83 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). The new API server in [`api/`](../api/README.md#running-the-server) uses it, but isn't deployed yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/). The module has no migration runner.
 
 This file is also the map of every query the API needs, as [32 query groups](#query-groups), each linked to its SQL and the endpoints it serves. The [directory layout](#directory-layout) lists every file, and [Transactions](#transactions) gives the order and boundary of every endpoint that runs more than one statement.
 
@@ -609,6 +609,6 @@ Product and data decisions the code doesn't settle:
 - `database/models/`: the five legacy model files, unchanged.
 - `database/queries/`: the 83 query files, `queries.go` (the embed list and `Load`), and the tests.
 - `database/dbtest/`: test databases for this module's tests and the API's: the server from `EMS_TEST_MYSQL_DSN`, the `ems_test_` prefix, the frozen clock, and loading the schema and seed.
-- `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers; no callers yet. Its `mysql_*_test.go` files are the module's integration tests.
+- `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers, used by [`api/`](../api/LAYOUT.md). Its `mysql_*_test.go` files are the module's integration tests.
 
 To run the tests, see [Running the tests](#running-the-tests). None of them connect to AWS.

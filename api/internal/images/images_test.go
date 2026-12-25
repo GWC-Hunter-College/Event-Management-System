@@ -24,12 +24,12 @@ var randomUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab
 func sign(api *apitest.API, student, path, mimetype, folder, ending string) upload {
 	api.Helper()
 	var got upload
-	response := api.Send(student, "POST", path, fmt.Sprintf(`{"filename": "new.file", "mimetype": "%s"}`, mimetype))
+	response := api.Send(student, "POST", path, fmt.Sprintf(`{"filename": "new.file", "mimetype": "%s", "size": 2048}`, mimetype))
 	response.Read(&got)
 	if !randomUUID.MatchString(got.ImageID) {
 		api.Errorf("imageId = %q, want a random UUID", got.ImageID)
 	}
-	response.Want(200, fmt.Sprintf(`{"uploadUrl": "https://images.test/%[1]s?upload=%[2]s", "imageId": "%[3]s", "objectKey": "%[1]s"}`,
+	response.Want(200, fmt.Sprintf(`{"uploadUrl": "https://images.test/%[1]s?upload=%[2]s&size=2048", "imageId": "%[3]s", "objectKey": "%[1]s"}`,
 		folder+got.ImageID+ending, url.QueryEscape(mimetype), got.ImageID))
 	return got
 }
@@ -81,8 +81,29 @@ func TestWhatCanBeUploaded(t *testing.T) {
 	}
 	const wrongType = "must be image/gif, image/jpeg, image/png or image/webp"
 	for _, mimetype := range []string{"image/svg+xml", "text/html", "IMAGE/PNG", "image/png; charset=utf-8", ""} {
-		send(path, fmt.Sprintf(`{"filename": "a.png", "mimetype": "%s"}`, mimetype)).WantInvalid("mimetype", wrongType)
+		send(path, fmt.Sprintf(`{"filename": "a.png", "mimetype": "%s", "size": 2048}`, mimetype)).WantInvalid("mimetype", wrongType)
 	}
-	send(path, `{}`).WantInvalid("filename", "is required", "mimetype", wrongType)
+
+	// 5 MB is 5 x 1024 x 1024 bytes. The link is for a file of exactly the size that was sent.
+	sized := func(size string) apitest.Response {
+		return send(path, fmt.Sprintf(`{"filename": "a.png", "mimetype": "image/png", "size": %s}`, size))
+	}
+	for _, size := range []string{"1", "5242880"} {
+		var got upload
+		sized(size).Read(&got)
+		if want := "https://images.test/" + got.ObjectKey + "?upload=image%2Fpng&size=" + size; got.UploadURL != want {
+			t.Errorf("a file of %s bytes: uploadUrl = %q, want %q", size, got.UploadURL, want)
+		}
+	}
+	const notASize = "must be the file's size in bytes, and at least 1"
+	for size, want := range map[string]string{
+		"5242881": "must be at most 5 MB", "9223372036854775807": "must be at most 5 MB",
+		"0": notASize, "-1": notASize, "null": notASize,
+		`"2048"`: "has the wrong type", "2048.5": "has the wrong type", "9223372036854775808": "has the wrong type",
+	} {
+		sized(size).WantInvalid("size", want)
+	}
+
+	send(path, `{}`).WantInvalid("filename", "is required", "mimetype", wrongType, "size", notASize)
 	send(path, ``).WantError(400, "The body must be a JSON object")
 }

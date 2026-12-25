@@ -272,6 +272,7 @@ Changes the frontend needs to match the proposed contracts and the [decisions](R
 | Drafts come from the protected drafts list and `GET /auth/events/{eventId}`. | `src/hooks/useMyDrafts.ts`, `src/pages/Club.tsx`, `src/pages/EventForm.tsx` | M1. |
 | A resumed draft is saved or posted with `PATCH`, never with `status: "draft"` on a posted event. | `src/pages/EventForm.tsx` | M12, decision 2. |
 | The flyer and logo go through the upload flows; `altText` is sent with the flyer confirm. | `src/pages/EventForm.tsx`, `src/pages/ClubForm.tsx` | M7, M11, M13, decision 4. |
+| The upload flow sends the file's `size`, and the forms turn down a file over 5 MB before asking for a link. | `src/pages/EventForm.tsx`, `src/pages/ClubForm.tsx` | Decision 18. |
 | Unknown statuses aren't mapped to `draft`. | `src/types/events.ts` (`fromJsonEvent`) | M10. |
 
 ## GWC website

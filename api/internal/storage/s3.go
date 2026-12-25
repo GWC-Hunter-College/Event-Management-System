@@ -57,11 +57,12 @@ func (s *S3) ReadURL(ctx context.Context, key string) (string, error) {
 	return request.URL, nil
 }
 
-// UploadURL signs the type into the link, so S3 refuses an upload of any other. The SDK
-// leaves it out on its own, since it's given no file, so an option puts it back.
-func (s *S3) UploadURL(ctx context.Context, key, mimetype string) (string, error) {
+// UploadURL signs the type and the size into the link, so S3 refuses an upload of any
+// other. The SDK leaves the type out on its own, since it's given no file, so an option
+// puts it back.
+func (s *S3) UploadURL(ctx context.Context, key, mimetype string, size int64) (string, error) {
 	withType := s3.WithAPIOptions(smithyhttp.SetHeaderValue("Content-Type", mimetype))
-	request, err := s.presign.PresignPutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: &key},
+	request, err := s.presign.PresignPutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: &key, ContentLength: &size},
 		s3.WithPresignExpires(uploadTime), s3.WithPresignClientFromClientOptions(withType))
 	if err != nil {
 		return "", fmt.Errorf("sign an upload to %s: %w", key, err)

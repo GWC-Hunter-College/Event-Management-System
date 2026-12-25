@@ -3,6 +3,7 @@ package apitest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"sync"
 )
@@ -18,8 +19,8 @@ func (*Files) ReadURL(_ context.Context, key string) (string, error) {
 	return "https://images.test/" + key, nil
 }
 
-func (*Files) UploadURL(_ context.Context, key, mimetype string) (string, error) {
-	return "https://images.test/" + key + "?upload=" + url.QueryEscape(mimetype), nil
+func (*Files) UploadURL(_ context.Context, key, mimetype string, size int64) (string, error) {
+	return fmt.Sprintf("https://images.test/%s?upload=%s&size=%d", key, url.QueryEscape(mimetype), size), nil
 }
 
 func (f *Files) Exists(_ context.Context, key string) (bool, error) {

@@ -40,11 +40,12 @@ This is the PDF's flow (pp. 25–26), with what the code does at each step.
 
 - **Paths.** They're the ones above, but a flyer's link comes from [`POST /auth/events/{eventId}/thumbnails`](event-management.md#-post-autheventseventidthumbnails), and gallery images aren't built yet. A logo's link comes with `imageId` and `objectKey`, like a flyer's.
 - **Types.** A file can be `image/png`, `image/jpeg`, `image/gif`, or `image/webp`, and anything else is a `400`. SVG isn't allowed, because an SVG file can hold scripts.
+- **Size.** A file can have up to 5 MB, which is 5,242,880 bytes ([decision 18](../README.md#decisions)). Step 1's body also takes `size`, the number of bytes, which in the browser is `file.size`: `{ "filename": "poster.png", "mimetype": "image/png", "size": 482133 }`. The link is signed for exactly that size, so S3 refuses a file of any other. The browser sends the length itself, so step 2 stays as it is.
 - **Names.** The key's ending comes from the type, not from the filename: `.png`, `.jpg`, `.gif`, or `.webp`.
 - **The confirm checks the file.** Its key has to be the one that this `imageId` and type get in that club's or event's folder, and S3 has to have it. Otherwise it's a `400` on `objectKey`.
 - **Replacing.** The new file takes the old one's place, and the old one is soft-deleted unless something else still uses it. The change is added to the [edit history](../../database/README.md#33-edit-history).
 - **Twice.** Confirming the same upload again gives the same answer and changes nothing, its alt text included. After another file has replaced it, it's a `409`, and the file has to be uploaded again.
-- **Not limited.** A file can be any size, and one that's never confirmed stays in the bucket ([open question](../README.md#open-questions)).
+- **Never confirmed.** A file that's uploaded and never confirmed stays in the bucket ([open question](../README.md#open-questions)).
 
 **Other rules in the deployed API:** the bucket blocks public access and enforces TLS. Object keys use a fresh UUID plus the file extension; the rest of the filename is dropped. MIME types, extensions, and file sizes aren't restricted. The PDF's generic internal `POST /images` metadata write isn't built; see [internal.md](internal.md#-image-metadata-write-pdf-post-images).
 
@@ -104,7 +105,7 @@ Both fields are required and non-empty.
   }
   ```
 
-**In the new server:** built, `SignLogo` in [`internal/images/logo.go`](../internal/images/logo.go), to the proposal, with the [rules for every upload](#how-image-uploads-work).
+**In the new server:** built, `SignLogo` in [`internal/images/logo.go`](../internal/images/logo.go), to the proposal, with the [rules for every upload](#how-image-uploads-work). Its body needs the file's `size` too.
 
 **Queries** (2): 1. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, `404`) → 2. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, `403`) → then the S3 presign (no query). The deployed route runs none (S3 only); the proposed contract adds these checks.
 

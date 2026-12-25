@@ -71,7 +71,7 @@ func TestReadURL(t *testing.T) {
 }
 
 func TestUploadURL(t *testing.T) {
-	link, err := newS3().UploadURL(context.Background(), "clubs/2/thumbnails/new.png", "image/png")
+	link, err := newS3().UploadURL(context.Background(), "clubs/2/thumbnails/new.png", "image/png", 5242880)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,19 +79,19 @@ func TestUploadURL(t *testing.T) {
 	want(t, "host", got.Host, "test-images.s3.us-east-1.amazonaws.com")
 	want(t, "path", got.Path, "/clubs/2/thumbnails/new.png")
 	want(t, "expiry in seconds", got.Query().Get("X-Amz-Expires"), "60")
-	// The browser has to send every header that's signed. A checksum would have to be the
-	// file's own, which nobody knows here.
-	want(t, "signed headers", got.Query().Get("X-Amz-SignedHeaders"), "content-type;host")
+	// The browser has to send every header that's signed. It fills in the length itself. A
+	// checksum would have to be the file's own, which nobody knows here.
+	want(t, "signed headers", got.Query().Get("X-Amz-SignedHeaders"), "content-length;content-type;host")
 	names := slices.Sorted(maps.Keys(got.Query()))
 	want(t, "parameters", strings.Join(names, " "),
 		"X-Amz-Algorithm X-Amz-Credential X-Amz-Date X-Amz-Expires X-Amz-Signature X-Amz-SignedHeaders x-id")
 }
 
-// The signature is what makes S3 refuse another type, method, file or time. Checking it
+// The signature is what makes S3 refuse another size, type, method, file or time. Checking it
 // takes the steps that S3's documentation gives for a link: "Authenticating Requests:
 // Using Query Parameters (AWS Signature Version 4)".
 func TestUploadURLSignature(t *testing.T) {
-	link, err := newS3().UploadURL(context.Background(), "clubs/2/thumbnails/new.png", "image/png")
+	link, err := newS3().UploadURL(context.Background(), "clubs/2/thumbnails/new.png", "image/png", 5242880)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,8 +101,8 @@ func TestUploadURLSignature(t *testing.T) {
 	query.Del("X-Amz-Signature")
 	request := strings.Join([]string{
 		"PUT", got.Path, strings.ReplaceAll(query.Encode(), "+", "%20"),
-		"content-type:image/png", "host:" + got.Host, "",
-		"content-type;host", "UNSIGNED-PAYLOAD",
+		"content-length:5242880", "content-type:image/png", "host:" + got.Host, "",
+		"content-length;content-type;host", "UNSIGNED-PAYLOAD",
 	}, "\n")
 	date := query.Get("X-Amz-Date")
 	scope := date[:8] + "/us-east-1/s3/aws4_request"

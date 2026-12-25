@@ -10,8 +10,8 @@ type Files interface {
 	// ReadURL returns a link that anyone can open the file with, for about an hour.
 	ReadURL(ctx context.Context, key string) (string, error)
 	// UploadURL returns a link that anyone can PUT the file to, for a minute. The request's
-	// Content-Type has to be mimetype.
-	UploadURL(ctx context.Context, key, mimetype string) (string, error)
+	// Content-Type has to be mimetype, and the file exactly size bytes long.
+	UploadURL(ctx context.Context, key, mimetype string, size int64) (string, error)
 	// Exists says whether the file has been uploaded.
 	Exists(ctx context.Context, key string) (bool, error)
 }

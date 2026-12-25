@@ -235,7 +235,7 @@ An item-by-item comparison of the PDF's 35-item "Endpoints Revamp" with the code
 
 ## Decisions
 
-Product decisions. 1–12 were taken on 2026-09-29, and 13–17 in December 2026. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
+Product decisions. 1–12 were taken on 2026-09-29, and 13–18 in December 2026. The proposed contracts they affect are updated to match; items that need a frontend change are listed in [coverage.md](coverage.md#frontend-changes).
 
 1. **Default event status.** When the create-event body omits `status`, the event is created as a draft. The design-mode mock, which defaults to `posted`, changes to match.
 2. **Status transitions.** Statuses are `draft`, `posted`, and `cancelled`: the life of an event that still exists. Allowed: `draft → posted`, `posted → cancelled`, and `cancelled → posted`. Nothing goes back to `draft`. There's no `archived` status. [`DELETE /auth/events/{eventId}`](endpoints/event-management.md#-delete-autheventseventid) soft-deletes an event in any status: it sets `deleted_at`, and every read skips the event from then on. It can be restored for 30 days (decision 9), and after that an admin's purge removes it for good (decision 8). Updated 2026-09-29 by the [schema decisions](../database/docs/schema-review.md#decisions). See [Event status](endpoints/events.md#event-status).
@@ -260,6 +260,7 @@ Product decisions. 1–12 were taken on 2026-09-29, and 13–17 in December 2026
     - An unverified club's page, its own event list, and its event pages still open by direct link.
     - `GET /me/clubs` and `GET /me/events` always include the student's unverified clubs.
     - Club objects keep their `verified` field, so the frontend can show a badge.
+18. **An uploaded image can have up to 5 MB.** The form sends the file's size with its request for an upload link, and the link works only for a file of that size. See [how image uploads work](endpoints/images.md#how-image-uploads-work).
 
 ## Open questions
 
@@ -283,7 +284,7 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 
 **Images**
 
-- Should an upload have a size limit? A signed link can only enforce one if the form sends the file's size first. And should a file that's never confirmed be deleted from the bucket after a while? Neither happens today, and since anyone can create a club, any signed-in student can upload.
+- Should a file that's never confirmed be deleted from the bucket after a while? Nothing does that today.
 
 **Contracts**
 

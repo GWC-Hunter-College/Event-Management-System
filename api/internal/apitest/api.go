@@ -1,0 +1,187 @@
+package apitest
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/go-sql-driver/mysql"
+
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/server"
+	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
+	"github.com/GWC-Hunter-College/Event-Management-System/database/dbtest"
+)
+
+// API is the whole server, listening on a real port, with its own MySQL database. The
+// database has the seed, and its clock stands at dbtest.LoadTime. Only Cognito and S3
+// are stand-ins.
+type API struct {
+	testing.TB
+	URL     string
+	Cognito *Cognito
+	SQL     *sql.DB // to set up a test, or to see what a request changed
+}
+
+// New starts a server for this test alone. Without a MySQL server, it skips the test.
+func New(t testing.TB) *API {
+	t.Helper()
+	config := dbtest.Seeded(t)
+	db, err := client.Open(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	connector, err := mysql.NewConnector(&config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := sql.OpenDB(connector)
+	t.Cleanup(func() { direct.Close() })
+
+	a := &API{TB: t, Cognito: NewCognito(t), SQL: direct}
+	server := httptest.NewServer(server.New(server.Deps{
+		DB:             db,
+		Tokens:         auth.NewCognito(a.Cognito.Issuer, a.Cognito.ClientID),
+		Files:          Files{},
+		AllowedOrigins: []string{"*"},
+		// A fault shows up in the test's output, where a 500 alone would say nothing.
+		Log: slog.New(slog.NewTextHandler(testLog{t}, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	}))
+	t.Cleanup(server.Close)
+	a.URL = server.URL
+	return a
+}
+
+type testLog struct{ testing.TB }
+
+func (l testLog) Write(line []byte) (int, error) {
+	l.Logf("the server logged: %s", bytes.TrimSpace(line))
+	return len(line), nil
+}
+
+// Run executes SQL straight on the database.
+func (a *API) Run(statement string, args ...any) {
+	a.Helper()
+	if _, err := a.SQL.Exec(statement, args...); err != nil {
+		a.Fatalf("%s: %v", statement, err)
+	}
+}
+
+// Response is what the server answered, and what it was asked.
+type Response struct {
+	testing.TB
+	Request string
+	Status  int
+	Header  http.Header
+	Body    string
+}
+
+// Get sends a GET request from a student, or from someone who isn't signed in when the
+// student is "".
+func (a *API) Get(student, path string) Response {
+	a.Helper()
+	return a.Send(student, "GET", path, "")
+}
+
+// Send sends a request with a JSON body, or with none when body is "".
+func (a *API) Send(student, method, path, body string) Response {
+	a.Helper()
+	header := http.Header{}
+	if student != "" {
+		header.Set("Authorization", "Bearer "+a.Cognito.Sign(a, a.Cognito.AccessClaims(student), nil))
+	}
+	return a.SendWith(header, method, path, body)
+}
+
+// SendWith sends a request with exactly these headers.
+func (a *API) SendWith(header http.Header, method, path, body string) Response {
+	a.Helper()
+	request, err := http.NewRequestWithContext(context.Background(), method, a.URL+path, strings.NewReader(body))
+	if err != nil {
+		a.Fatal(err)
+	}
+	request.Header = header
+	if body != "" {
+		header.Set("Content-Type", "application/json")
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		a.Fatal(err)
+	}
+	defer response.Body.Close()
+	got, err := io.ReadAll(response.Body)
+	if err != nil {
+		a.Fatal(err)
+	}
+	return Response{a.TB, method + " " + path, response.StatusCode, response.Header, string(got)}
+}
+
+// Want checks the status, and that the body holds the same JSON as body.
+func (r Response) Want(status int, body string) {
+	r.Helper()
+	var want, got any
+	if err := json.Unmarshal([]byte(body), &want); err != nil {
+		r.Fatalf("the test's own JSON is wrong: %v\n%s", err, body)
+	}
+	if err := json.Unmarshal([]byte(r.Body), &got); err != nil {
+		r.Errorf("%s = %d, not JSON: %s", r.Request, r.Status, r.Body)
+		return
+	}
+	if r.Status != status || !reflect.DeepEqual(got, want) {
+		r.Errorf("%s\n got %d %s\nwant %d %s", r.Request, r.Status, indent(got), status, indent(want))
+	}
+}
+
+// WantError checks a refusal: its status and its message.
+func (r Response) WantError(status int, message string) {
+	r.Helper()
+	body, err := json.Marshal(map[string]string{"error": message})
+	if err != nil {
+		r.Fatal(err)
+	}
+	r.Want(status, string(body))
+}
+
+// Read reads the body of a successful response into dest.
+func (r Response) Read(dest any) {
+	r.Helper()
+	if r.Status != http.StatusOK {
+		r.Fatalf("%s = %d %s, want 200", r.Request, r.Status, r.Body)
+	}
+	if err := json.Unmarshal([]byte(r.Body), dest); err != nil {
+		r.Fatalf("%s: %v in %s", r.Request, err, r.Body)
+	}
+}
+
+// IDs returns the ids in a list response, in order. name is the list's name: "events".
+func (r Response) IDs(name string) []int {
+	r.Helper()
+	var body map[string]json.RawMessage
+	r.Read(&body)
+	var items []struct{ ID int }
+	if err := json.Unmarshal(body[name], &items); err != nil {
+		r.Fatalf("%s: %v in %s", r.Request, err, r.Body)
+	}
+	ids := []int{}
+	for _, item := range items {
+		ids = append(ids, item.ID)
+	}
+	return ids
+}
+
+func indent(value any) string {
+	text, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err.Error()
+	}
+	return string(text)
+}

@@ -47,6 +47,8 @@ An unknown club returns `200` with `"events": []`.
 - An unknown club returns `404` `{"error": "Club with id <clubId> not found"}`.
 - Drafts stay out of this public list. The frontend reads them from [`GET /clubs/{clubId}/events/drafts`](#-get-clubsclubideventsdrafts) instead ([M1](../coverage.md#m1-drafts-in-public-lists)).
 
+**In the new server:** built, `ListForClub` in [`internal/events/list.go`](../internal/events/list.go), to the proposal.
+
 **Queries** (2): 1. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, `404`) → 2. [`clubs/events/list/SELECT_club_events.sql`](../../database/queries/clubs/events/list/SELECT_club_events.sql) (read)
 
 **Code:** route [`club_routes.go`](../../infrastructure/legacy/gateway/routes/club_routes.go) · handler [`clubs/clubId/events/get.go`](../../infrastructure/legacy/lambda/api/clubs/clubId/events/get.go) · SQL [`clubs/SELECT_club_events.sql`](../../infrastructure/legacy/utils/query_client/queries/clubs/SELECT_club_events.sql) · [query group 10](../../database/README.md#10-club-event-list)

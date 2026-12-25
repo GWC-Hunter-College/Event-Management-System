@@ -2,7 +2,7 @@
 
 Verified clubs are the ones the public club directory shows. The `verified_clubs` table exists, per its schema comment, "for making sure clubs are allowed to be shown to account for bad actors creating random new clubs". Reading verification works; changing it doesn't exist yet.
 
-**Reading:** [`GET /clubs?verified=true`](clubs.md#-get-clubs) (✅) returns only verified clubs. It's a data filter, not an access rule: unverified clubs are still readable through `GET /clubs` and [`GET /clubs/{clubId}`](clubs.md#-get-clubsclubid).
+**Reading:** [`GET /clubs?verified=true`](clubs.md#-get-clubs) (✅) returns only verified clubs. It's a data filter, not an access rule: unverified clubs are still readable through `GET /clubs` (in the new server, with [`verified=all`](clubs.md#-get-clubs)) and [`GET /clubs/{clubId}`](clubs.md#-get-clubsclubid).
 
 **Who may verify:** the PDF's verification section only marks these routes protected (🔴). The admin requirement comes from the stub note in [`stub/lambda/admins/admins.txt`](../../infrastructure/legacy/stub/lambda/admins/admins.txt), which says admins verify clubs. This is an [open question](../README.md#open-questions).
 

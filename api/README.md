@@ -46,13 +46,15 @@ For a planned endpoint, the access marker is what the planning PDF intended.
 
 ## Running the server
 
-`api/` is its own Go module. It needs a MySQL 8.0 database with the [baseline schema](../database/README.md#baseline-schema), and a Cognito user pool.
+`api/` is its own Go module. It needs a MySQL 8.0 database with the [baseline schema](../database/README.md#baseline-schema), a Cognito user pool, and an S3 bucket.
 
 ```sh
 cd api
 export EMS_MYSQL_DSN='user:password@tcp(127.0.0.1:3306)/ems'
 export EMS_COGNITO_USER_POOL_ID='us-east-1_…'
 export EMS_COGNITO_CLIENT_ID='…'
+export EMS_IMAGE_BUCKET='…'
+export AWS_REGION='us-east-1' AWS_ACCESS_KEY_ID='…' AWS_SECRET_ACCESS_KEY='…'
 go run ./cmd/server
 
 curl http://localhost:8080/health
@@ -63,12 +65,15 @@ curl http://localhost:8080/health
 | `EMS_MYSQL_DSN` | Yes | The database, as a [go-sql-driver DSN](https://github.com/go-sql-driver/mysql#dsn-data-source-name). Add `?tls=true` for a remote one. The server sets the time zone and the other options the queries need. |
 | `EMS_COGNITO_USER_POOL_ID` | Yes | The user pool that signs the tokens. The server only fetches its public keys, so it needs no AWS credentials for this. |
 | `EMS_COGNITO_CLIENT_ID` | Yes | The app client the tokens must be for. |
+| `EMS_IMAGE_BUCKET` | Yes | The private S3 bucket that holds logos, flyers and photos. |
+| `AWS_REGION` | Yes | The bucket's region. |
+| AWS credentials | Yes | For the links to images. The server finds them where [every AWS SDK looks](https://docs.aws.amazon.com/sdkref/latest/guide/standardized-credentials.html): variables, a profile, or the machine's role. They need `s3:GetObject` on the bucket. Signing a link doesn't call AWS, so to work on something else, any made-up values will do: the images just won't load. |
 | `EMS_ADDR` | No | Where to listen. Default `:8080`. |
 | `EMS_ALLOWED_ORIGINS` | No | The sites whose pages may call the API, separated by commas, such as `https://clubs.example.org,http://localhost:5173`. Default `*`, every site, as today. |
 
 A missing or wrong setting, or a database it can't reach, stops it at once with a message. On `SIGTERM` or Ctrl-C it takes no new requests and gives the ones in progress 20 seconds to finish. It logs JSON lines to standard output, without tokens, query strings, or bodies.
 
-**Tests:** `go test ./...` needs the same throwaway MySQL as the [database tests](../database/README.md#running-the-tests), in `EMS_TEST_MYSQL_DSN`. They send real HTTP requests to the server. Tokens are signed with a key made for the tests, so nothing calls AWS.
+**Tests:** `go test ./...` needs the same throwaway MySQL as the [database tests](../database/README.md#running-the-tests), in `EMS_TEST_MYSQL_DSN`. They send real HTTP requests to the server. Tokens are signed with a key made for the tests, and image links come from a stand-in for S3, so nothing calls AWS.
 
 ## Auth
 
@@ -122,6 +127,8 @@ The table above is the deployed (legacy) schema. In the [baseline schema](../dat
 
 - Success is `200` with `{"message": "...", ...data}`.
 - Failures are `{"error": "..."}` with the endpoint's documented status. A `400` for bad fields adds `"errors": [{"field": "...", "message": "..."}]`.
+- A list with nothing in it is `[]`, never `null`.
+- An image is a link that works for about an hour ([image URLs](../database/docs/schema-review.md#i5-from-row-to-url-m6)), so a page shouldn't store it.
 - A `500` says only `Internal server error`. The reason is in the log.
 - CORS allows every origin unless `EMS_ALLOWED_ORIGINS` lists some, with the `Authorization` and `Content-Type` headers.
 
@@ -139,9 +146,9 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
 | 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
 | **Clubs** | | | | | | | | |
-| 🟢 | GET | `/clubs` | Lists clubs; `?verified=true` returns only verified ones. | ✅ | | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
+| 🟢 | GET | `/clubs` | Lists clubs. In the new server, only verified ones unless `?verified=all`. | ✅ | [Built](internal/clubs/list.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
 | 🔴 | POST | `/clubs` | Creates a club (with no owner). | ✅ | | Now | 4 | [clubs.md](endpoints/clubs.md#-post-clubs) |
-| 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
+| 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | [Built](internal/clubs/get.go) | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
 | 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
 | **Memberships** | | | | | | | | |
 | 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |
@@ -150,12 +157,12 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/clubs/{clubId}/eboard` | Lists a club's e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubideboard) |
 | 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |
 | **Club events** | | | | | | | | |
-| 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
+| 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | [Built](internal/events/list.go) | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
 | 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. | 🟨 | | Now | 5 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
 | 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
 | **Events** | | | | | | | | |
-| 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | | Now | 1 | [events.md](endpoints/events.md#-get-events) |
-| 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
+| 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | [Built](internal/events/list.go) | Now | 1 | [events.md](endpoints/events.md#-get-events) |
+| 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | [Built](internal/events/get.go) | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
 | 🟢 | GET | `/events/{eventId}/images` | Public gallery for a posted event. | ⬜ | | Later | 2 | [events.md](endpoints/events.md#-get-eventseventidimages) |
 | **Event management (`/auth/events`)** | | | | | | | | |
 | 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | | Now | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
@@ -279,11 +286,9 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 **Images**
 
 - Image rules: who may upload, confirm, and delete; content checks; verifying the S3 object exists; one transaction per confirm; replacing old images; and recovering from failed deletes. Should the club-logo signer return `imageId` and `objectKey` like the others (and the PDF)?
-- Should reads return usable image URLs instead of S3 object keys in `thumbnailUrl`?
 
 **Contracts**
 
-- Should the API keep today's quirks (`400` for not-found, joined-row paging, unordered lists, empty club names, placeholder thumbnails), or fix them in a versioned contract? The frontend already expects `404` and `403` in several places.
 - `students.email` is nullable, but the Go model isn't. Should `GET /me` allow a `null` email?
 - Should `/health` be split into liveness and readiness checks?
 - Should the PDF's paths, such as `/me/clubs/events`, exist as aliases? Only if a client needs them.

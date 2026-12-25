@@ -1,14 +1,16 @@
 -- SELECT_events.sql
 -- Does: lists public events (posted and cancelled), one row per event, so paging
---   counts events rather than event-to-club rows.
+--   counts events rather than event-to-club rows. Can leave out events whose owning
+--   club isn't verified; co-hosts don't count.
 -- Used by: GET /events
 -- Params, in order:
---   1. when: 'upcoming' (not ended yet, start ascending), 'past' (ended, start
+--   1. verified only: TRUE for events owned by a verified club, FALSE for every event
+--   2. when: 'upcoming' (not ended yet, start ascending), 'past' (ended, start
 --      descending), or NULL (no time filter, start ascending). The API rejects other values.
---   2. range start, UTC DATETIME or NULL (inclusive)
---   3. range end, UTC DATETIME or NULL (exclusive)
---   4. limit: 1 to 100, default 50, enforced by the API
---   5. offset: page * limit
+--   3. range start, UTC DATETIME or NULL (inclusive)
+--   4. range end, UTC DATETIME or NULL (exclusive)
+--   5. limit: 1 to 100, default 50, enforced by the API
+--   6. offset: page * limit
 -- Date range: an event matches when it overlaps [range start, range end). The API
 --   turns startDate=YYYY-MM-DD into 00:00 that day in America/New_York, and
 --   endDate=YYYY-MM-DD into 00:00 the next day there (so the whole day is included),
@@ -18,11 +20,20 @@ SELECT ed.*
 FROM event_details ed
 CROSS JOIN (
   SELECT
+    ? AS verified_only,
     CAST(? AS CHAR(8)) AS when_filter,
     CAST(? AS DATETIME) AS start_bound,
     CAST(? AS DATETIME) AS end_bound
 ) p
 WHERE ed.status IN ('posted', 'cancelled')
+  AND (
+    p.verified_only = FALSE
+    OR EXISTS (
+      SELECT 1
+      FROM verified_clubs vc
+      WHERE vc.fk_club_id = ed.owner_club_id
+    )
+  )
   AND (
     p.when_filter IS NULL
     OR (p.when_filter = 'upcoming' AND ed.end_date > UTC_TIMESTAMP())

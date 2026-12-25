@@ -29,7 +29,7 @@ Routes are registered in [`club_routes.go`](../../infrastructure/legacy/gateway/
 | `description` | `GET /clubs`, `GET /clubs/{clubId}` | Newly in the list: club cards show it. `null` when unset. |
 | `tags` | `GET /clubs`, `GET /clubs/{clubId}` | New. Topic keys from the fixed list below, lowercase, at most 3; `[]` when none. The UI uppercases them for display. Needs a `club_tags` table ([schema needs](../coverage.md#schema-needs)). |
 | `memberCount` | `GET /clubs`, `GET /clubs/{clubId}` | New. Count of `club_members` rows. The frontend hides the count when it's absent, so it can ship later than the rest. |
-| `verified` | `GET /clubs/{clubId}` | New. Lets a club page show whether it's listed; no current screen needs it, so it's optional. |
+| `verified` | `GET /clubs`, `GET /clubs/{clubId}` | New. Lets the frontend show a badge, on a club's page and in a list with `verified=all`. |
 | `website_url` | `GET /clubs/{clubId}` | Unchanged (snake_case). No screen shows it. |
 | `role` | `GET /me/clubs` only | Unchanged. |
 
@@ -69,7 +69,15 @@ No clubs returns `200` with `"clubs": []`.
 - `thumbnailUrl` is an S3 object key, not a URL; the frontend maps it straight to its `logo` field.
 - The Clubs page's cards show description, topic tags, and member count, none of which the list returns.
 
-**Proposed changes** (Need: **Now**; screens: Clubs; host-club lookups on Home and Events until [M8](../coverage.md#m8-event-objects-have-empty-club-names) is fixed): return the [proposed club object](#proposed-club-object) in the same `{"message", "clubs"}` envelope. Access stays 🟢 and `verified` works as today.
+**Proposed changes** (Need: **Now**; screens: Clubs; host-club lookups on Home and Events until [M8](../coverage.md#m8-event-objects-have-empty-club-names) is fixed): return the [proposed club object](#proposed-club-object) in the same `{"message", "clubs"}` envelope. Access stays 🟢. Only verified clubs are listed unless the request says otherwise ([decision 17](../README.md#decisions)):
+
+| `verified` | Lists |
+| --- | --- |
+| Missing, or `true` | Verified clubs. |
+| `all` | Every club, with no sign-in needed. |
+| Anything else, including `TRUE` | Nothing: `400`. |
+
+**In the new server:** built, [`internal/clubs/list.go`](../internal/clubs/list.go), to the proposal.
 
 **Queries** (1): 1. [`clubs/list/SELECT_clubs.sql`](../../database/queries/clubs/list/SELECT_clubs.sql) (read)
 
@@ -178,6 +186,8 @@ Returns one club with its logo key, website, and description. It returns unverif
 - `clubId` isn't checked as an integer.
 
 **Proposed changes** (Need: **Now**; screens: Club page header, Event page host, New event form chip; later the GWC website): return the [proposed club object](#proposed-club-object) under `club`; `404` `{"error": "Club with id <clubId> not found"}` for a missing club and `400` for a non-integer `clubId` ([M3](../coverage.md#m3-400-where-the-frontend-expects-401-403-or-404)). Access stays 🟢; unverified clubs stay readable.
+
+**In the new server:** built, [`internal/clubs/get.go`](../internal/clubs/get.go), to the proposal.
 
 **Queries** (1): 1. [`clubs/get/SELECT_club.sql`](../../database/queries/clubs/get/SELECT_club.sql) (read, `404` when there is no row)
 

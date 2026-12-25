@@ -7,15 +7,17 @@ import (
 	"net/http"
 
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/storage"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
 )
 
-// Deps is everything the endpoints need from outside. Tests pass fakes for Cognito, and
-// a real database.
+// Deps is everything the endpoints need from outside. Tests pass stand-ins for Cognito
+// and S3, and a real database.
 type Deps struct {
 	DB             *client.Client
 	Tokens         auth.Verifier
+	Files          storage.Files
 	AllowedOrigins []string
 	Log            *slog.Logger
 }

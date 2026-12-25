@@ -102,6 +102,8 @@ An invalid value returns `400` with one of these `error` strings: `Invalid start
 
 Unchanged: `id`, `authorId`, `thumbnailId`, `title`, `location`, `rsvpLink`, `timezone`, `description`, and the `owners` structure. Lists also change how they page; see [proposed list parameters](#proposed-list-parameters).
 
+**In the new server:** built, [`internal/events/events.go`](../internal/events/events.go). `authorId` is `null` once the author's account is gone, `location` is `null` on a draft without one, and `owners.owner` is `null` if no club owns the event any more. Associates are in order of id. A club with no logo has no `thumbnailUrl`.
+
 Lists carry the flyer (`thumbnailUrl`) and `imageCount`, not the gallery ([decision 3](../README.md#decisions)). The frontend's `PastEventRow` photo count reads `images.length` today, so it has to switch to `imageCount` ([frontend changes](../coverage.md#frontend-changes)).
 
 ## Proposed list parameters
@@ -114,6 +116,14 @@ Lists carry the flyer (`thumbnailUrl`) and `imageCount`, not the gallery ([decis
 | `startDate`, `endDate` | none | Optional. A date (`YYYY-MM-DD`) covers the whole day in `America/New_York`: `startDate=2026-10-01` starts at 00:00 on October 1, and `endDate=2026-10-31` ends just before 00:00 on November 1. A full ISO 8601 timestamp with an offset is taken as given; `endDate` is always exclusive. An event matches when it overlaps the range, so a multi-day event that started before `startDate` is included ([decision 10](../README.md#decisions)). Without `when`, results are ordered by start time ascending. Anything else is `400`. |
 | `limit` | `50` | Counts events, not joined rows. `1`–`100`; anything else is `400` `Invalid limit. Must be between 1 and 100.` |
 | `page` | `0` | As today, counted in events. |
+
+`GET /events` takes one more, because anyone can create a club ([decision 17](../README.md#decisions)). The club and `/me` lists don't take it, and always include unverified clubs' events.
+
+| Query param | Default | Rule |
+| --- | --- | --- |
+| `verified` | `true` | `true`: only events whose **owning** club is verified. A verified co-host doesn't count. `all`: every public event. It needs no sign-in, and never shows drafts or deleted events. Anything else is `400`. |
+
+**In the new server:** built, [`internal/events/params.go`](../internal/events/params.go). A parameter that's there but empty (`?when=`) is `400` too.
 
 The Club page needs two calls: `when=upcoming` for its Upcoming section and `when=past` (paging for older semesters) for past events. Home, Events, and My Clubs use `when=upcoming`. `when` is the proposed parameter name; the decision fixes the ordering, not the name.
 
@@ -179,7 +189,10 @@ No matches returns `200` with `"events": []`.
 
 - Return the [proposed event object](#proposed-event-object), with `posted` and `cancelled` events ([Event status](#event-status)).
 - Take the [proposed list parameters](#proposed-list-parameters): `limit` defaults to 50 (maximum 100) and counts events; `when=upcoming` orders by start ascending, `when=past` descending.
+- Leave out unverified clubs' events unless the request says `verified=all`. Their event pages still open by direct link.
 - Unchanged: access 🟢, no role, and the `{"message", "events"}` envelope. The frontend sends `when=upcoming`.
+
+**In the new server:** built, [`internal/events/list.go`](../internal/events/list.go), to the proposal.
 
 **Queries** (1): 1. [`events/read/SELECT_events.sql`](../../database/queries/events/read/SELECT_events.sql) (read)
 
@@ -221,6 +234,8 @@ Returns one posted event with its description and linked clubs. The frontend's E
 **Proposed changes** (Need: **Now**; screen: Event page): return the [proposed event object](#proposed-event-object), including `images`, the full gallery (this is the only read that returns it), and return `cancelled` events as well as `posted` ones; anything else, including drafts, stays `404`. Parse `eventId` as an integer (`400` otherwise) instead of matching with `LIKE`. Access stays 🟢 with no role; the envelope stays `{"message", "event"}`.
 
 **Covers two PDF subresources:** the planning PDF lists `GET /events/{eventId}/description` and `GET /events/{eventId}/clubs` as separate public routes. This response already includes `description` and `owners`, so the design folds both into this endpoint instead of giving them routes of their own. Hard-coded stubs for both paths exist only in the commented-out [`StubLambdaStack`](../../infrastructure/legacy/internal/stack/stubLambda.go): [`description/get.go`](../../infrastructure/legacy/stub/lambda/events/eventId/description/get.go) (with stale SQL in [`description.sql`](../../infrastructure/legacy/stub/lambda/events/eventId/description/description.sql)) and [`clubs/get.go`](../../infrastructure/legacy/stub/lambda/events/eventId/clubs/get.go). If a client ever needs those paths, add a thin adapter over this read rather than a second copy of the query.
+
+**In the new server:** built, [`internal/events/get.go`](../internal/events/get.go), to the proposal. The `404` keeps today's message.
 
 **Queries** (2): 1. [`events/read/SELECT_event.sql`](../../database/queries/events/read/SELECT_event.sql) (read, `public_only` `TRUE`; no row is `404`) → 2. [`events/images/list/SELECT_event_images.sql`](../../database/queries/events/images/list/SELECT_event_images.sql) (read, `images`)
 

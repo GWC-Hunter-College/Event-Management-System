@@ -16,6 +16,7 @@ func complete() map[string]string {
 		"EMS_MYSQL_DSN":            "ems:secret@tcp(db.example.org:3306)/ems?tls=true",
 		"EMS_COGNITO_USER_POOL_ID": "us-east-1_abc123",
 		"EMS_COGNITO_CLIENT_ID":    "client",
+		"EMS_IMAGE_BUCKET":         "images",
 	}
 }
 
@@ -29,6 +30,7 @@ func TestLoad(t *testing.T) {
 		"origins":   {config.AllowedOrigins, []string{"*"}},
 		"issuer":    {config.CognitoIssuer, "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_abc123"},
 		"client":    {config.CognitoClientID, "client"},
+		"bucket":    {config.ImageBucket, "images"},
 		"password":  {config.MySQL.Passwd, "secret"},
 		"database":  {config.MySQL.DBName, "ems"},
 		"TLS":       {config.MySQL.TLSConfig, "true"},

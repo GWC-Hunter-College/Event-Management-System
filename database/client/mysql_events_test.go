@@ -187,9 +187,20 @@ func (db *testDB) checkPurge(kind restorable) {
 var eventQueryTests = map[string]func(*testDB){
 	"events/read/SELECT_events.sql": func(db *testDB) {
 		const path = "events/read/SELECT_events.sql"
-		db.checkEventList(path, allEvents)
-		equal(db.T, "a whole row with co-hosts", db.events(path, "upcoming", day(13, 0, 0), nil, 50, 0), []eventRow{hackathonRow()})
-		equal(db.T, "a whole row with a gallery", db.events(path, "past", nil, day(-19, 0, 0), 1, 0), []eventRow{kickoffRow()})
+		db.checkEventList(path, allEvents, false)
+		// Of the public events, only the festival is owned by an unverified club, Cooking.
+		db.checkEventList(path, []int{kickoff, resume, hackathon, orientation, demoDay, officeHours}, true)
+		equal(db.T, "a whole row with co-hosts", db.events(path, true, "upcoming", day(13, 0, 0), nil, 50, 0), []eventRow{hackathonRow()})
+		equal(db.T, "a whole row with a gallery", db.events(path, true, "past", nil, day(-19, 0, 0), 1, 0), []eventRow{kickoffRow()})
+
+		// It's the owner that counts, not a co-host.
+		db.raw("DELETE FROM verified_clubs WHERE fk_club_id = ?", hunterCS)
+		equal(db.T, "with Hunter CS unverified", db.eventIDs(path, true, nil, nil, nil, 50, 0), []int{orientation, kickoff, demoDay, resume})
+		db.raw("INSERT INTO verified_clubs (fk_club_id) VALUES (?)", drama)
+		equal(db.T, "with a verified co-host of the festival", db.eventIDs(path, true, nil, day(9, 0, 0), day(10, 0, 0), 50, 0), []int{})
+		db.raw("DELETE FROM events_to_clubs WHERE fk_event_id = ?", kickoff)
+		equal(db.T, "no owner at all, verified only", db.eventIDs(path, true, nil, nil, day(-19, 0, 0), 50, 0), []int{orientation})
+		equal(db.T, "no owner at all", db.eventIDs(path, false, nil, nil, day(-19, 0, 0), 50, 0), []int{orientation, kickoff})
 
 		// An event is upcoming until the moment it ends.
 		end := loadTime.Add(2 * hour)
@@ -197,16 +208,16 @@ var eventQueryTests = map[string]func(*testDB){
 			end.Add(-time.Second): {{officeHours, resume, festival, hackathon}, {demoDay, kickoff, orientation}},
 			end:                   {{resume, festival, hackathon}, {officeHours, demoDay, kickoff, orientation}},
 		} {
-			equal(db.T, "upcoming near an event's end", db.at(now).eventIDs(path, "upcoming", nil, nil, 50, 0), want[0])
-			equal(db.T, "past near an event's end", db.at(now).eventIDs(path, "past", nil, nil, 50, 0), want[1])
+			equal(db.T, "upcoming near an event's end", db.at(now).eventIDs(path, false, "upcoming", nil, nil, 50, 0), want[0])
+			equal(db.T, "past near an event's end", db.at(now).eventIDs(path, false, "past", nil, nil, 50, 0), want[1])
 		}
 
 		// A zero-length event is in a range that starts with it, and not in one that ends there.
 		noon := day(20, 12, 0)
 		db.raw("INSERT INTO events (id, title, status, start_date, end_date) VALUES (30, 'x', 'posted', ?, ?)", noon, noon)
-		equal(db.T, "from its start", db.eventIDs(path, nil, noon, nil, 50, 0), []int{30})
-		equal(db.T, "up to its start", db.eventIDs(path, nil, day(20, 0, 0), noon, 50, 0), []int{})
-		equal(db.T, "from just after it", db.eventIDs(path, nil, noon.Add(time.Second), nil, 50, 0), []int{})
+		equal(db.T, "from its start", db.eventIDs(path, false, nil, noon, nil, 50, 0), []int{30})
+		equal(db.T, "up to its start", db.eventIDs(path, false, nil, day(20, 0, 0), noon, 50, 0), []int{})
+		equal(db.T, "from just after it", db.eventIDs(path, false, nil, noon.Add(time.Second), nil, 50, 0), []int{})
 	},
 	"events/read/SELECT_event.sql": func(db *testDB) {
 		const path = "events/read/SELECT_event.sql"

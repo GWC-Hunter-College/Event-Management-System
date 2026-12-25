@@ -7,7 +7,8 @@ Frontend -> API -> Database
 ```
 
 - **What this is:** the reference for every endpoint: how the deployed ones behave today, and the design for the ones that aren't built, which are marked ⬜.
-- **Implementation:** Go Lambda handlers behind two API Gateway HTTP APIs, in [`infrastructure/legacy/`](../infrastructure/legacy/). The provider-independent `api/` module has no code yet; its layout is in [LAYOUT.md](LAYOUT.md).
+- **Deployed today:** Go Lambda handlers behind two API Gateway HTTP APIs, in [`infrastructure/legacy/`](../infrastructure/legacy/).
+- **Being built:** the `api/` module, one plain Go HTTP server that will replace them ([running it](#running-the-server), [its code](LAYOUT.md)). It isn't deployed. It follows the **Proposed** contracts, and the endpoints it has so far are in the **New server** column of the [endpoint table](#endpoints).
 - **Base URL:** whatever the frontend's `VITE_API_BASE_URL` points to. That's the API Gateway endpoint each stack prints as its `myHttpApiEndpoint` output: `ClubEventApiDev` (MySQL schema `STAGING`) or `ClubEventApiProd` (schema `PRODUCTION`). There's no custom domain, path prefix, or version prefix; append the paths below as they are.
 - **Format:** request and response bodies are JSON. A few image-route errors are plain text; those endpoints say so.
 - **Status:** comes from the code, never from a checkmark in the planning PDF. The PDF supplies the design intent for endpoints that aren't built yet.
@@ -25,13 +26,15 @@ curl -H "Authorization: Bearer $TOKEN" "$VITE_API_BASE_URL/me/clubs"
 - 🔴 **Protected:** requires a Cognito JWT (`Authorization: Bearer <token>`). A JWT proves identity only. Member, e-board, owner, and admin checks are separate authorization and are listed per endpoint.
 - 🔵 **Internal:** a Lambda or function that isn't exposed through API Gateway, such as the Cognito student trigger or an authorization check.
 
-**Status**
+**Status** (of the deployed code)
 
 - ✅ **Implemented:** deployed and working. Check the endpoint's known issues.
 - 🟨 **Partial or broken:** the code exists but is broken, misconfigured, or not wired up.
 - ⬜ **Planned, not built:** no route or function yet. Stubs, SQL, or helpers may exist; the endpoint's section says which.
 
 For a planned endpoint, the access marker is what the planning PDF intended.
+
+**New server** says whether the `api/` module has the endpoint. Where it does, the endpoint's section has an **In the new server** line with the code and anything that differs from the proposal.
 
 **Frontend need** (from [coverage.md](coverage.md))
 
@@ -40,6 +43,32 @@ For a planned endpoint, the access marker is what the planning PDF intended.
 - **—:** no frontend change depends on it.
 
 **Proposed** marks a request or response shape that isn't built. It follows the conventions of the built routes and is labelled wherever it appears.
+
+## Running the server
+
+`api/` is its own Go module. It needs a MySQL 8.0 database with the [baseline schema](../database/README.md#baseline-schema), and a Cognito user pool.
+
+```sh
+cd api
+export EMS_MYSQL_DSN='user:password@tcp(127.0.0.1:3306)/ems'
+export EMS_COGNITO_USER_POOL_ID='us-east-1_…'
+export EMS_COGNITO_CLIENT_ID='…'
+go run ./cmd/server
+
+curl http://localhost:8080/health
+```
+
+| Variable | Needed | What it is |
+| --- | --- | --- |
+| `EMS_MYSQL_DSN` | Yes | The database, as a [go-sql-driver DSN](https://github.com/go-sql-driver/mysql#dsn-data-source-name). Add `?tls=true` for a remote one. The server sets the time zone and the other options the queries need. |
+| `EMS_COGNITO_USER_POOL_ID` | Yes | The user pool that signs the tokens. The server only fetches its public keys, so it needs no AWS credentials for this. |
+| `EMS_COGNITO_CLIENT_ID` | Yes | The app client the tokens must be for. |
+| `EMS_ADDR` | No | Where to listen. Default `:8080`. |
+| `EMS_ALLOWED_ORIGINS` | No | The sites whose pages may call the API, separated by commas, such as `https://clubs.example.org,http://localhost:5173`. Default `*`, every site, as today. |
+
+A missing or wrong setting, or a database it can't reach, stops it at once with a message. On `SIGTERM` or Ctrl-C it takes no new requests and gives the ones in progress 20 seconds to finish. It logs JSON lines to standard output, without tokens, query strings, or bodies.
+
+**Tests:** `go test ./...` needs the same throwaway MySQL as the [database tests](../database/README.md#running-the-tests), in `EMS_TEST_MYSQL_DSN`. They send real HTTP requests to the server. Tokens are signed with a key made for the tests, so nothing calls AWS.
 
 ## Auth
 
@@ -50,6 +79,8 @@ Protected (🔴) routes need `Authorization: Bearer <token>`. API Gateway valida
 On 🟢 routes the header is ignored: API Gateway only passes claims on routes that have the authorizer.
 
 The frontend sends the Cognito **access token** (`auth.user.access_token` from `react-oidc-context`, in its `src/types/auth.ts`).
+
+**In the new server** there's no API Gateway, so it checks the token itself: the signature against the user pool's public keys, then the expiry, the issuer, and the app client. It takes access tokens and ID tokens, as API Gateway does. A refused token is `401` with `{"error": "Missing or invalid token"}`; the log says why.
 
 ### What the token gives you
 
@@ -87,83 +118,90 @@ The table above is the deployed (legacy) schema. In the [baseline schema](../dat
 - CORS allows all origins and headers. Prod allows `GET`, `POST`, `OPTIONS`, `PATCH`, and `DELETE`; dev leaves out `DELETE`. No route uses `PATCH` yet.
 - Examples in these docs come from the handler code and Go structs, not from calls to a live API. The embedded-SQL loader reads each query into a fixed 4 KiB buffer, so exercise a deployed integration before treating an example as a runtime guarantee.
 
+**In the new server** every response is JSON, including `404` for an unknown path and `405` for a method the path doesn't take.
+
+- Success is `200` with `{"message": "...", ...data}`.
+- Failures are `{"error": "..."}` with the endpoint's documented status. A `400` for bad fields adds `"errors": [{"field": "...", "message": "..."}]`.
+- A `500` says only `Internal server error`. The reason is in the log.
+- CORS allows every origin unless `EMS_ALLOWED_ORIGINS` lists some, with the `Authorization` and `Content-Type` headers.
+
 ## Endpoints
 
 Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/routes/), every internal function, every endpoint the planning PDF's "Endpoints Revamp" and image-upload flow call for, and one endpoint proposed from the [frontend coverage](coverage.md) check (`PATCH /clubs/{clubId}`). Which screen uses each endpoint is in [coverage.md](coverage.md#screens).
 
 **Queries** is the number of SQL files from the [database module](../database/README.md) the endpoint runs. Each endpoint's section has a **Queries** line that links them in order, each labelled `auth` (an authorization check), `read`, or `write`, with its transaction boundary. The order and boundaries come from [Transactions](../database/README.md#transactions). For a built (✅ or 🟨) endpoint, these are the module's queries that replace the legacy SQL its **Code** line links. Every 🔴 route first runs [`RequireStudent`](endpoints/internal.md#-requirestudent-request-time-student-sync), whose queries are counted only on its own row. `0` means the endpoint runs no query, and its section says why.
 
-| Access | Method | Path | What it does | Status | Frontend need | Queries | Docs |
-| --- | --- | --- | --- | --- | --- | ---: | --- |
-| **Me** | | | | | | | |
-| 🔴 | GET | `/me` | Returns the caller's student record. | ✅ | Later | 2 | [me.md](endpoints/me.md#-get-me) |
-| 🔴 | GET | `/me/clubs` | Lists the caller's clubs with their role in each. | ✅ | Now | 1 | [me.md](endpoints/me.md#-get-meclubs) |
-| 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
-| 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
-| **Clubs** | | | | | | | |
-| 🟢 | GET | `/clubs` | Lists clubs; `?verified=true` returns only verified ones. | ✅ | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
-| 🔴 | POST | `/clubs` | Creates a club (with no owner). | ✅ | Now | 4 | [clubs.md](endpoints/clubs.md#-post-clubs) |
-| 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
-| 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
-| **Memberships** | | | | | | | |
-| 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |
-| 🟢 | DELETE | `/clubs/{clubId}/members/me` | Leaves a club. Broken: the route has no authorizer. | 🟨 | Now | 3 | [memberships.md](endpoints/memberships.md#-delete-clubsclubidmembersme) |
-| 🔴 | GET | `/clubs/{clubId}/members` | Lists a club's members, for its e-board and owners. | ⬜ | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubidmembers) |
-| 🔴 | GET | `/clubs/{clubId}/eboard` | Lists a club's e-board and owners. | ⬜ | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubideboard) |
-| 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |
-| **Club events** | | | | | | | |
-| 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
-| 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. | 🟨 | Now | 5 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
-| 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
-| **Events** | | | | | | | |
-| 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | Now | 1 | [events.md](endpoints/events.md#-get-events) |
-| 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
-| 🟢 | GET | `/events/{eventId}/images` | Public gallery for a posted event. | ⬜ | Later | 2 | [events.md](endpoints/events.md#-get-eventseventidimages) |
-| **Event management (`/auth/events`)** | | | | | | | |
-| 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | Now | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
-| 🔴 | GET | `/auth/events/{eventId}/images` | Returns an event's images, drafts included, for its managers. | ⬜ | Later | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventidimages) |
-| 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | Now | 10 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
-| 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
-| 🔴 | POST | `/auth/events/{eventId}/images` | Presigned upload for an event gallery image. | ⬜ | Later | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidimages) |
-| 🔴 | DELETE | `/auth/events/{eventId}` | Deletes an event (soft delete). | ⬜ | Later | 2 | [event-management.md](endpoints/event-management.md#-delete-autheventseventid) |
-| 🔴 | POST | `/auth/events/{eventId}/restore` | Restores an event deleted less than 30 days ago (owning club's e-board or owners, or an admin). Proposed; not in the PDF. | ⬜ | Later | 6 | [event-management.md](endpoints/event-management.md#-post-autheventseventidrestore) |
-| **Announcements** (Proposed; not in the PDF) | | | | | | | |
-| 🟢 | GET | `/clubs/{clubId}/announcements` | Lists a club's posted announcements, most recently posted first. The GWC website reads it too. | ⬜ | Later | 2 | [announcements.md](endpoints/announcements.md#-get-clubsclubidannouncements) |
-| 🟢 | GET | `/announcements/{announcementId}` | Returns one posted announcement. | ⬜ | Later | 1 | [announcements.md](endpoints/announcements.md#-get-announcementsannouncementid) |
-| 🔴 | GET | `/clubs/{clubId}/announcements/drafts` | Lists a club's draft announcements, for its e-board and owners. | ⬜ | Later | 3 | [announcements.md](endpoints/announcements.md#-get-clubsclubidannouncementsdrafts) |
-| 🔴 | GET | `/auth/announcements/{announcementId}` | Returns an announcement in either status, for its managers. | ⬜ | Later | 2 | [announcements.md](endpoints/announcements.md#-get-authannouncementsannouncementid) |
-| 🔴 | POST | `/clubs/{clubId}/announcements` | Creates an announcement, optionally shared with other clubs. | ⬜ | Later | 4 | [announcements.md](endpoints/announcements.md#-post-clubsclubidannouncements) |
-| 🔴 | PATCH | `/auth/announcements/{announcementId}` | Edits an announcement, or posts a draft (`draft → posted` only). | ⬜ | Later | 7 | [announcements.md](endpoints/announcements.md#-patch-authannouncementsannouncementid) |
-| 🔴 | DELETE | `/auth/announcements/{announcementId}` | Deletes an announcement (soft delete). | ⬜ | Later | 2 | [announcements.md](endpoints/announcements.md#-delete-authannouncementsannouncementid) |
-| 🔴 | POST | `/auth/announcements/{announcementId}/restore` | Restores an announcement deleted less than 30 days ago. | ⬜ | Later | 5 | [announcements.md](endpoints/announcements.md#-post-authannouncementsannouncementidrestore) |
-| **Images** | | | | | | | |
-| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. | ✅ | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
-| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
-| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails` | Presigned S3 upload URL for an event thumbnail. | ✅ | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnails) |
-| 🔴 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails/confirm` | Attaches an uploaded thumbnail to its event. | ⬜ | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) |
-| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images` | Presigned S3 upload URL for an event gallery image. | ✅ | Later | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimages) |
-| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images/confirm` | Records an uploaded gallery image. Fails on warm invocations. | 🟨 | Later | 4 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimagesconfirm) |
-| 🟢 | GET | `/clubs/{clubId}/events/{eventId}/images` | Lists gallery images with signed URLs. Broken: missing SQL file. | 🟨 | Later | 2 | [images.md](endpoints/images.md#-get-clubsclubideventseventidimages) |
-| 🔴 | DELETE | `/images/{imageId}` | Deletes an image. | ⬜ | Later | 7 | [images.md](endpoints/images.md#-delete-imagesimageid) |
-| **Admins** | | | | | | | |
-| 🔴 | GET | `/admins` | Lists admins. | ⬜ | Later | 2 | [admins.md](endpoints/admins.md#-get-admins) |
-| 🔴 | GET | `/admins/{studentId}` | Returns one admin. | ⬜ | Later | 2 | [admins.md](endpoints/admins.md#-get-adminsstudentid) |
-| 🔴 | POST | `/admins` | Promotes a student to admin. | ⬜ | Later | 3 | [admins.md](endpoints/admins.md#-post-admins) |
-| 🔴 | DELETE | `/admins/{studentId}` | Demotes an admin; never the last one. | ⬜ | Later | 3 | [admins.md](endpoints/admins.md#-delete-adminsstudentid) |
-| 🔴 | POST | `/admins/purge` | Permanently removes events, announcements, and images deleted more than 30 days ago (admins only). Proposed; not in the PDF. | ⬜ | Later | 6 | [admins.md](endpoints/admins.md#-post-adminspurge) |
-| **Verification** | | | | | | | |
-| 🔴 | POST | `/clubs/{clubId}/verification` | Marks a club verified. | ⬜ | Later | 3 | [verification.md](endpoints/verification.md#-post-clubsclubidverification) |
-| 🔴 | DELETE | `/clubs/{clubId}/verification` | Removes a club's verification. | ⬜ | Later | 3 | [verification.md](endpoints/verification.md#-delete-clubsclubidverification) |
-| **Internal** | | | | | | | |
-| 🔵 | trigger | Cognito sign-up and sign-in | Upserts the student row from `sub` and `email`. | ✅ | — | 1 | [internal.md](endpoints/internal.md#-cognito-student-sync-trigger) |
-| 🔵 | function | `RequireStudent` | Creates the caller's student row on first request if it's missing. | ✅ | — | 3 | [internal.md](endpoints/internal.md#-requirestudent-request-time-student-sync) |
-| 🔵 | function | Club role check | Is the caller e-board or owner of a club? No handler calls it yet. | 🟨 | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
-| 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No handler calls it yet. | 🟨 | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
-| 🔵 | function | Admin check | Is the caller an admin? | ⬜ | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
-| 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
-| **Operational** | | | | | | | |
-| 🟢 | GET | `/health` | Liveness check; returns a fixed greeting. | ✅ | — | 0 | [operational.md](endpoints/operational.md#-get-health) |
-| 🟢 | GET | `/database/test` | Database connectivity check. Dormant: neither API registers it. | 🟨 | — | 0 | [operational.md](endpoints/operational.md#-get-databasetest) |
+| Access | Method | Path | What it does | Status | New server | Frontend need | Queries | Docs |
+| --- | --- | --- | --- | --- | --- | --- | ---: | --- |
+| **Me** | | | | | | | | |
+| 🔴 | GET | `/me` | Returns the caller's student record. | ✅ | | Later | 2 | [me.md](endpoints/me.md#-get-me) |
+| 🔴 | GET | `/me/clubs` | Lists the caller's clubs with their role in each. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meclubs) |
+| 🔴 | GET | `/me/events` | Lists posted events from the caller's clubs. | ✅ | | Now | 1 | [me.md](endpoints/me.md#-get-meevents) |
+| 🔴 | GET | `/me/clubs/eboard` | Lists clubs where the caller is e-board or owner. | ⬜ | | — | 1 | [me.md](endpoints/me.md#-get-meclubseboard) |
+| **Clubs** | | | | | | | | |
+| 🟢 | GET | `/clubs` | Lists clubs; `?verified=true` returns only verified ones. | ✅ | | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubs) |
+| 🔴 | POST | `/clubs` | Creates a club (with no owner). | ✅ | | Now | 4 | [clubs.md](endpoints/clubs.md#-post-clubs) |
+| 🟢 | GET | `/clubs/{clubId}` | Returns one club, including unverified ones. | ✅ | | Now | 1 | [clubs.md](endpoints/clubs.md#-get-clubsclubid) |
+| 🔴 | PATCH | `/clubs/{clubId}` | Updates a club's info (owners and e-board). Proposed; not in the PDF. | ⬜ | | Later | 7 | [clubs.md](endpoints/clubs.md#-patch-clubsclubid) |
+| **Memberships** | | | | | | | | |
+| 🔴 | POST | `/clubs/{clubId}/members/me` | Joins the caller to a club. | ✅ | | Now | 2 | [memberships.md](endpoints/memberships.md#-post-clubsclubidmembersme) |
+| 🟢 | DELETE | `/clubs/{clubId}/members/me` | Leaves a club. Broken: the route has no authorizer. | 🟨 | | Now | 3 | [memberships.md](endpoints/memberships.md#-delete-clubsclubidmembersme) |
+| 🔴 | GET | `/clubs/{clubId}/members` | Lists a club's members, for its e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubidmembers) |
+| 🔴 | GET | `/clubs/{clubId}/eboard` | Lists a club's e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubideboard) |
+| 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |
+| **Club events** | | | | | | | | |
+| 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
+| 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. | 🟨 | | Now | 5 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
+| 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
+| **Events** | | | | | | | | |
+| 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | | Now | 1 | [events.md](endpoints/events.md#-get-events) |
+| 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
+| 🟢 | GET | `/events/{eventId}/images` | Public gallery for a posted event. | ⬜ | | Later | 2 | [events.md](endpoints/events.md#-get-eventseventidimages) |
+| **Event management (`/auth/events`)** | | | | | | | | |
+| 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | | Now | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
+| 🔴 | GET | `/auth/events/{eventId}/images` | Returns an event's images, drafts included, for its managers. | ⬜ | | Later | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventidimages) |
+| 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | | Now | 10 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
+| 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
+| 🔴 | POST | `/auth/events/{eventId}/images` | Presigned upload for an event gallery image. | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidimages) |
+| 🔴 | DELETE | `/auth/events/{eventId}` | Deletes an event (soft delete). | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-delete-autheventseventid) |
+| 🔴 | POST | `/auth/events/{eventId}/restore` | Restores an event deleted less than 30 days ago (owning club's e-board or owners, or an admin). Proposed; not in the PDF. | ⬜ | | Later | 6 | [event-management.md](endpoints/event-management.md#-post-autheventseventidrestore) |
+| **Announcements** (Proposed; not in the PDF) | | | | | | | | |
+| 🟢 | GET | `/clubs/{clubId}/announcements` | Lists a club's posted announcements, most recently posted first. The GWC website reads it too. | ⬜ | | Later | 2 | [announcements.md](endpoints/announcements.md#-get-clubsclubidannouncements) |
+| 🟢 | GET | `/announcements/{announcementId}` | Returns one posted announcement. | ⬜ | | Later | 1 | [announcements.md](endpoints/announcements.md#-get-announcementsannouncementid) |
+| 🔴 | GET | `/clubs/{clubId}/announcements/drafts` | Lists a club's draft announcements, for its e-board and owners. | ⬜ | | Later | 3 | [announcements.md](endpoints/announcements.md#-get-clubsclubidannouncementsdrafts) |
+| 🔴 | GET | `/auth/announcements/{announcementId}` | Returns an announcement in either status, for its managers. | ⬜ | | Later | 2 | [announcements.md](endpoints/announcements.md#-get-authannouncementsannouncementid) |
+| 🔴 | POST | `/clubs/{clubId}/announcements` | Creates an announcement, optionally shared with other clubs. | ⬜ | | Later | 4 | [announcements.md](endpoints/announcements.md#-post-clubsclubidannouncements) |
+| 🔴 | PATCH | `/auth/announcements/{announcementId}` | Edits an announcement, or posts a draft (`draft → posted` only). | ⬜ | | Later | 7 | [announcements.md](endpoints/announcements.md#-patch-authannouncementsannouncementid) |
+| 🔴 | DELETE | `/auth/announcements/{announcementId}` | Deletes an announcement (soft delete). | ⬜ | | Later | 2 | [announcements.md](endpoints/announcements.md#-delete-authannouncementsannouncementid) |
+| 🔴 | POST | `/auth/announcements/{announcementId}/restore` | Restores an announcement deleted less than 30 days ago. | ⬜ | | Later | 5 | [announcements.md](endpoints/announcements.md#-post-authannouncementsannouncementidrestore) |
+| **Images** | | | | | | | | |
+| 🟢 | POST | `/clubs/{clubId}/thumbnails` | Presigned S3 upload URL for a club logo. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubidthumbnails) |
+| 🔴 | POST | `/clubs/{clubId}/thumbnails/confirm` | Attaches an uploaded logo to its club. | ⬜ | | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubidthumbnailsconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails` | Presigned S3 upload URL for an event thumbnail. | ✅ | | Now | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnails) |
+| 🔴 | POST | `/clubs/{clubId}/events/{eventId}/thumbnails/confirm` | Attaches an uploaded thumbnail to its event. | ⬜ | | Now | 5 | [images.md](endpoints/images.md#-post-clubsclubideventseventidthumbnailsconfirm) |
+| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images` | Presigned S3 upload URL for an event gallery image. | ✅ | | Later | 2 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimages) |
+| 🟢 | POST | `/clubs/{clubId}/events/{eventId}/images/confirm` | Records an uploaded gallery image. Fails on warm invocations. | 🟨 | | Later | 4 | [images.md](endpoints/images.md#-post-clubsclubideventseventidimagesconfirm) |
+| 🟢 | GET | `/clubs/{clubId}/events/{eventId}/images` | Lists gallery images with signed URLs. Broken: missing SQL file. | 🟨 | | Later | 2 | [images.md](endpoints/images.md#-get-clubsclubideventseventidimages) |
+| 🔴 | DELETE | `/images/{imageId}` | Deletes an image. | ⬜ | | Later | 7 | [images.md](endpoints/images.md#-delete-imagesimageid) |
+| **Admins** | | | | | | | | |
+| 🔴 | GET | `/admins` | Lists admins. | ⬜ | | Later | 2 | [admins.md](endpoints/admins.md#-get-admins) |
+| 🔴 | GET | `/admins/{studentId}` | Returns one admin. | ⬜ | | Later | 2 | [admins.md](endpoints/admins.md#-get-adminsstudentid) |
+| 🔴 | POST | `/admins` | Promotes a student to admin. | ⬜ | | Later | 3 | [admins.md](endpoints/admins.md#-post-admins) |
+| 🔴 | DELETE | `/admins/{studentId}` | Demotes an admin; never the last one. | ⬜ | | Later | 3 | [admins.md](endpoints/admins.md#-delete-adminsstudentid) |
+| 🔴 | POST | `/admins/purge` | Permanently removes events, announcements, and images deleted more than 30 days ago (admins only). Proposed; not in the PDF. | ⬜ | | Later | 6 | [admins.md](endpoints/admins.md#-post-adminspurge) |
+| **Verification** | | | | | | | | |
+| 🔴 | POST | `/clubs/{clubId}/verification` | Marks a club verified. | ⬜ | | Later | 3 | [verification.md](endpoints/verification.md#-post-clubsclubidverification) |
+| 🔴 | DELETE | `/clubs/{clubId}/verification` | Removes a club's verification. | ⬜ | | Later | 3 | [verification.md](endpoints/verification.md#-delete-clubsclubidverification) |
+| **Internal** | | | | | | | | |
+| 🔵 | trigger | Cognito sign-up and sign-in | Upserts the student row from `sub` and `email`. | ✅ | | — | 1 | [internal.md](endpoints/internal.md#-cognito-student-sync-trigger) |
+| 🔵 | function | `RequireStudent` | Creates the caller's student row on first request if it's missing. | ✅ | [Built](internal/auth/auth.go) | — | 3 | [internal.md](endpoints/internal.md#-requirestudent-request-time-student-sync) |
+| 🔵 | function | Club role check | Is the caller e-board or owner of a club? No handler calls it yet. | 🟨 | | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
+| 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No handler calls it yet. | 🟨 | | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
+| 🔵 | function | Admin check | Is the caller an admin? | ⬜ | | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
+| 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
+| **Operational** | | | | | | | | |
+| 🟢 | GET | `/health` | Liveness check; returns a fixed greeting. | ✅ | [Built](internal/server/routes.go) | — | 0 | [operational.md](endpoints/operational.md#-get-health) |
+| 🟢 | GET | `/database/test` | Database connectivity check. Dormant: neither API registers it. | 🟨 | | — | 0 | [operational.md](endpoints/operational.md#-get-databasetest) |
 
 
 **Totals:** 51 HTTP endpoints and 6 internal functions. `gateway/routes` registers 19 of the endpoints: 18 are deployed on both the dev and prod APIs (12 🟢 and 6 🔴; 14 ✅ and 4 🟨), and `GET /database/test` is dormant. The other 32 endpoints are planned: 21 from the PDF, 1 proposed from the frontend, 2 from the [decisions](#decisions) (restore and purge), and 8 for [announcements](endpoints/announcements.md), for the club page's Announcements tab. By frontend need: 22 endpoints and functions are **Now**, 30 are **Later**, and 5 are **—**.

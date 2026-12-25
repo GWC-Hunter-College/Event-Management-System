@@ -8,6 +8,7 @@ import (
 	"net"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/go-sql-driver/mysql"
@@ -81,6 +82,14 @@ func TestOpenIsLazyAndPingUsesCallerContext(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("dial calls = %d, want 1", calls)
+	}
+}
+
+func TestLimitPool(t *testing.T) {
+	c, _ := mockClient(t)
+	c.LimitPool(3, time.Minute)
+	if got := c.conn.Stats().MaxOpenConnections; got != 3 {
+		t.Errorf("the pool opens up to %d connections, want 3", got)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
@@ -33,6 +34,14 @@ func Open(config mysql.Config) (*Client, error) {
 // Ping explicitly checks connectivity using the caller's context.
 func (c *Client) Ping(ctx context.Context) error {
 	return c.conn.PingContext(ctx)
+}
+
+// LimitPool caps how many connections the pool opens, and closes each one after lifetime,
+// before the server or a proxy drops it. Without this, there's no limit to either.
+func (c *Client) LimitPool(connections int, lifetime time.Duration) {
+	c.conn.SetMaxOpenConns(connections)
+	c.conn.SetMaxIdleConns(connections)
+	c.conn.SetConnMaxLifetime(lifetime)
 }
 
 func (c *Client) Close() error {

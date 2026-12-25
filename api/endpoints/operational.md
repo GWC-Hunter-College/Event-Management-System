@@ -20,6 +20,8 @@ Liveness check that returns a fixed greeting. Both APIs register it. It only pro
 
 **Status:** ✅ Implemented.
 
+**In the new server:** built, [`internal/server/routes.go`](../internal/server/routes.go). The same greeting, and it still checks nothing else.
+
 **Open:** whether to add a separate readiness check later.
 
 **Queries:** none: it returns a fixed greeting and touches no database or storage.

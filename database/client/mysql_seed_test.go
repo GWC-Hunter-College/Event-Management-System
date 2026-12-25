@@ -166,6 +166,18 @@ func (a *associates) Scan(source any) error {
 	return nil
 }
 
+// clubIDs come in no guaranteed order either.
+type clubIDs []int
+
+func (ids *clubIDs) Scan(source any) error {
+	*ids = nil
+	if err := scanJSON(source, ids); err != nil {
+		return err
+	}
+	slices.Sort(*ids)
+	return nil
+}
+
 type tags []string
 
 func (t *tags) Scan(source any) error { *t = nil; return scanJSON(source, t) }
@@ -264,6 +276,13 @@ func TestSeed(t *testing.T) {
 				{"draft announcements with no body", "announcements WHERE status = 'draft' AND body IS NULL AND deleted_at IS NULL", 1},
 				{"announcements deleted 5 days ago", "announcements WHERE " + deletedAgo(5), 1},
 				{"announcements deleted 40 days ago", "announcements WHERE " + deletedAgo(40), 1},
+				{"history entries", "audit_log", 6},
+				{"history entries by e-board members", "audit_log WHERE actor_role = 'eboard'", 2},
+				{"history entries for several clubs", "audit_log WHERE JSON_LENGTH(club_ids) > 1", 3},
+				{"created events in the history", "audit_log WHERE action = 'created' AND old_values IS NULL AND new_values IS NOT NULL", 1},
+				{"deleted events in the history", "audit_log WHERE action = 'deleted' AND old_values IS NULL AND new_values IS NULL", 1},
+				{"changes in the history", "audit_log WHERE action IN ('updated', 'cancelled') AND JSON_KEYS(old_values) = JSON_KEYS(new_values)", 4},
+				{"history entries by someone without that role", "audit_log a WHERE NOT EXISTS (SELECT 1 FROM club_members m WHERE m.fk_student_id = a.fk_actor_id AND m.role = a.actor_role AND m.fk_club_id MEMBER OF (a.club_ids))", 0},
 			} {
 				equal(t, fact.what, db.count(fact.from), fact.want)
 			}

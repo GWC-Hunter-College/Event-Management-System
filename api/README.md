@@ -103,7 +103,7 @@ A JWT tells you *who* the caller is. Roles live in MySQL, and a handler only enf
 | Role | Stored as | Set by | Checked by |
 | --- | --- | --- | --- |
 | `member` | A `club_members (fk_student_id, fk_club_id)` row | [`POST /clubs/{clubId}/members/me`](endpoints/memberships.md#-post-clubsclubidmembersme) | Only by scoping queries to the caller, as `/me/events` does. |
-| `eboard` | `club_members.member_is_eboard = TRUE` | Nothing yet; [role changes are planned](endpoints/memberships.md#-put-clubsclubidmembersroles). | The [club](endpoints/internal.md#-club-role-check) and [event](endpoints/internal.md#-event-role-check) role checks, which no handler calls yet. |
+| `eboard` | `club_members.member_is_eboard = TRUE` | Nothing yet; [role changes are planned](endpoints/memberships.md#-put-clubsclubidmembersroles). | The [club](endpoints/internal.md#-club-role-check) and [event](endpoints/internal.md#-event-role-check) role checks, which no deployed handler calls. |
 | `owner` | `club_members.member_is_owner = TRUE` | Nothing yet; creating a club doesn't make you its owner. | The same unused role checks. The leave-club SQL refuses to delete an owner's membership. |
 | `admin` | An `admins (fk_student_id)` row | Nothing yet; [admin routes are planned](endpoints/admins.md). | Nothing; there's no [admin check](endpoints/internal.md#-admin-check) yet. |
 
@@ -127,6 +127,7 @@ The table above is the deployed (legacy) schema. In the [baseline schema](../dat
 
 - Success is `200` with `{"message": "...", ...data}`.
 - Failures are `{"error": "..."}` with the endpoint's documented status. A `400` for bad fields adds `"errors": [{"field": "...", "message": "..."}]`.
+- Fields that an endpoint doesn't know are ignored. A body over 1 MB is `413`.
 - A list with nothing in it is `[]`, never `null`.
 - An image is a link that works for about an hour ([image URLs](../database/docs/schema-review.md#i5-from-row-to-url-m6)), so a page shouldn't store it.
 - A `500` says only `Internal server error`. The reason is in the log.
@@ -158,16 +159,16 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |
 | **Club events** | | | | | | | | |
 | 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | [Built](internal/events/list.go) | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
-| 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. | 🟨 | | Now | 5 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
-| 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
+| 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. In the new server, it can be posted at once. | 🟨 | [Built](internal/events/create.go) | Now | 7 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
+| 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | [Built](internal/events/list.go) | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
 | **Events** | | | | | | | | |
 | 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | [Built](internal/events/list.go) | Now | 1 | [events.md](endpoints/events.md#-get-events) |
 | 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | [Built](internal/events/get.go) | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
 | 🟢 | GET | `/events/{eventId}/images` | Public gallery for a posted event. | ⬜ | | Later | 2 | [events.md](endpoints/events.md#-get-eventseventidimages) |
 | **Event management (`/auth/events`)** | | | | | | | | |
-| 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | | Now | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
+| 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | [Built](internal/events/get.go) | Now | 4 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |
 | 🔴 | GET | `/auth/events/{eventId}/images` | Returns an event's images, drafts included, for its managers. | ⬜ | | Later | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventidimages) |
-| 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | | Now | 10 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
+| 🔴 | PATCH | `/auth/events/{eventId}` | Updates an event in place: saves or posts a resumed draft (needed now, M12), cancels, or edits. | ⬜ | [Built](internal/events/update.go) | Now | 13 | [event-management.md](endpoints/event-management.md#-patch-autheventseventid) |
 | 🔴 | POST | `/auth/events/{eventId}/thumbnails` | Presigned upload for an event thumbnail. | ⬜ | | Now | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidthumbnails) |
 | 🔴 | POST | `/auth/events/{eventId}/images` | Presigned upload for an event gallery image. | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-post-autheventseventidimages) |
 | 🔴 | DELETE | `/auth/events/{eventId}` | Deletes an event (soft delete). | ⬜ | | Later | 2 | [event-management.md](endpoints/event-management.md#-delete-autheventseventid) |
@@ -202,8 +203,8 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | **Internal** | | | | | | | | |
 | 🔵 | trigger | Cognito sign-up and sign-in | Upserts the student row from `sub` and `email`. | ✅ | | — | 1 | [internal.md](endpoints/internal.md#-cognito-student-sync-trigger) |
 | 🔵 | function | `RequireStudent` | Creates the caller's student row on first request if it's missing. | ✅ | [Built](internal/auth/auth.go) | — | 3 | [internal.md](endpoints/internal.md#-requirestudent-request-time-student-sync) |
-| 🔵 | function | Club role check | Is the caller e-board or owner of a club? No handler calls it yet. | 🟨 | | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
-| 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No handler calls it yet. | 🟨 | | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
+| 🔵 | function | Club role check | Is the caller e-board or owner of a club? No deployed handler calls it. | 🟨 | [Built](internal/clubs/clubs.go) | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
+| 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No deployed handler calls it. | 🟨 | [Built](internal/events/events.go) | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
 | 🔵 | function | Admin check | Is the caller an admin? | ⬜ | | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
 | 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
 | **Operational** | | | | | | | | |
@@ -274,9 +275,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 **Events**
 
 - Should the protected event routes be `/auth/events/{eventId}/...` (the revamp) or the current club-scoped media paths? Either way, keep one upload signer.
-- What can `PATCH /auth/events/{eventId}` change (fields, associate clubs), and what are the publish rules? (Concurrent edits are last-write-wins for now, and deleting is a soft delete: [schema decisions](../database/docs/schema-review.md#decisions) 4 and 6.)
-- Where do managers get drafts: from `GET /clubs/{clubId}/events` (what the frontend expects) or a protected `GET /clubs/{clubId}/events/drafts` (the PDF)? [coverage.md](coverage.md#m1-drafts-in-public-lists) recommends the protected route. Which statuses may `GET /auth/events/{eventId}` return?
-- Create-event contract: the frontend sends `status` and omits `timezone` and `associates`; the handler requires both, requires `description`, and always stores `drafted`. [coverage.md](coverage.md#m2-create-event-body-timezone-associates-description) recommends the backend make them optional. (The default status is [decision 1](#decisions).)
 - Member lists: which fields and pagination does `GET /clubs/{clubId}/members` need, may ordinary members see the list at all (without emails, per [decision 6](#decisions)), and is `/eboard` a separate endpoint or a filter on it?
 
 **Clubs**
@@ -306,6 +304,6 @@ Product and design decisions the repos don't settle. Endpoint sections repeat th
 - [coverage.md](coverage.md): every frontend screen mapped to the endpoints behind it, the frontend/backend contract mismatches and which side should change, and what the API doesn't cover yet.
 - [LAYOUT.md](LAYOUT.md): the `api/` module's directory layout, the module path for each endpoint, and the order its pieces depend on each other.
 - [pdf-coverage.md](pdf-coverage.md): the planning PDF's endpoints compared with the code, item by item.
-- [database/README.md](../database/README.md): the database module, baseline schema, and the 32 query groups the endpoints link to. The schema's diagram source is [`database/docs/schema.dbml`](../database/docs/schema.dbml).
+- [database/README.md](../database/README.md): the database module, baseline schema, and the 33 query groups the endpoints link to. The schema's diagram source is [`database/docs/schema.dbml`](../database/docs/schema.dbml).
 - [Implementation reference](../infrastructure/legacy/docs/api/README.md) and [architecture docs](../infrastructure/legacy/docs/architecture/): the deployed stacks, authentication, and image uploads in more depth.
 - The frontend's [`docs/api.md`](https://github.com/GWC-Hunter-College/Hunter-College-Clubs-Frontend/blob/staging/docs/api.md): what the frontend expects from each endpoint. It differs from the backend in places; [coverage.md](coverage.md#contract-mismatches) lists every difference.

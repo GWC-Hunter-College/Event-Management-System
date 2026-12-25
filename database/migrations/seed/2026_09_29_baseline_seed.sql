@@ -17,6 +17,8 @@
 --     soft-deleted 3 days ago (restorable).
 --   Images: logos and flyers with alt text, a gallery whose flyer is also in it,
 --     one photo in two galleries, and soft-deleted images inside and outside retention.
+--   History: one entry each for an event created, updated, cancelled and deleted, one
+--     for a flyer replaced and one for a logo, by owners and by e-board members.
 --   Students: one with a NULL email, as request-time sync creates from an access token.
 --   Admins: two, so removing one is allowed and removing the second is refused.
 
@@ -241,3 +243,31 @@ INSERT INTO announcements_to_clubs (fk_announcement_id, fk_club_id, club_is_anno
   (4, 3, TRUE),
   (5, 2, TRUE),
   (6, 5, TRUE);
+
+-- Edit history: a few entries that match the rows above, not one for every change.
+--   1: Kelly replaced GWC's old logo, image 9, with image 1.
+--   2: Shohruz created the hackathon.
+--   3: Ryan deleted the music night.
+--   4: Shohruz replaced the hackathon's first flyer, image a, with image 6.
+--   5: James, on the Cooking Club's e-board, cancelled the food festival.
+--   6: Anthony, on GWC's e-board, renamed a draft.
+INSERT INTO audit_log (id, entity_type, entity_id, entity_label, action, fk_actor_id, actor_role, club_ids, old_values, new_values, created_at) VALUES
+  (1, 'club', 2, 'Girls Who Code @ Hunter', 'updated', '11111111-1111-1111-1111-111111111111', 'owner', '[2]',
+     '{"thumbnailId": "a0000000-0000-0000-0000-000000000009"}', '{"thumbnailId": "a0000000-0000-0000-0000-000000000001"}',
+     CURRENT_TIMESTAMP - INTERVAL 40 DAY),
+  (2, 'event', 3, 'Fall Community Hackathon', 'created', '33333333-3333-3333-3333-333333333333', 'owner', '[3, 4, 6]',
+     NULL, JSON_OBJECT(
+       'title', 'Fall Community Hackathon', 'location', 'Library Hall', 'rsvpLink', 'https://events.example.edu/hackathon',
+       'startDate', DATE_FORMAT(UTC_DATE() + INTERVAL 12 DAY, '%Y-%m-%dT13:00:00Z'), 'endDate', DATE_FORMAT(UTC_DATE() + INTERVAL 13 DAY, '%Y-%m-%dT01:00:00Z'),
+       'timezone', 'America/New_York', 'status', 'posted', 'associates', JSON_ARRAY(4, 6),
+       'description', 'A full-day hackathon co-hosted by the CS, Math and Robotics clubs.'),
+     CURRENT_TIMESTAMP - INTERVAL 10 DAY),
+  (3, 'event', 9, 'Charity Music Night', 'deleted', 'ffffffff-ffff-ffff-ffff-ffffffffffff', 'owner', '[8]',
+     NULL, NULL, CURRENT_TIMESTAMP - INTERVAL 3 DAY),
+  (4, 'event', 3, 'Fall Community Hackathon', 'updated', '33333333-3333-3333-3333-333333333333', 'owner', '[3, 4, 6]',
+     '{"thumbnailId": "a0000000-0000-0000-0000-00000000000a"}', '{"thumbnailId": "a0000000-0000-0000-0000-000000000006"}',
+     CURRENT_TIMESTAMP - INTERVAL 2 DAY),
+  (5, 'event', 4, 'International Food Festival', 'cancelled', '66666666-6666-6666-6666-666666666666', 'eboard', '[1, 5, 7]',
+     '{"status": "posted"}', '{"status": "cancelled"}', CURRENT_TIMESTAMP - INTERVAL 1 DAY),
+  (6, 'event', 5, 'Game Night', 'updated', '44444444-4444-4444-4444-444444444444', 'eboard', '[2]',
+     '{"title": "Board Games"}', '{"title": "Game Night"}', CURRENT_TIMESTAMP - INTERVAL 1 HOUR);

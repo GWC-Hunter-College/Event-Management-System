@@ -20,9 +20,10 @@ api/
 └── internal/
     ├── config/          the settings, from environment variables
     ├── server/          the list of routes, and what every request goes through
-    ├── web/             JSON responses and errors
+    ├── web/             JSON: request bodies, responses and errors
     ├── auth/            who is calling: Cognito tokens, and the caller's students row
     ├── storage/         links to image files: the Files interface, and S3 behind it
+    ├── audit/           the edit history: who changed a club or an event, and what
     ├── clubs/           the club endpoints
     ├── events/          the event endpoints, and the event object they share
     ├── me/              the endpoints about the signed-in student
@@ -37,7 +38,7 @@ To follow a request, start at [`internal/server/routes.go`](internal/server/rout
 
 ## Endpoint locations
 
-The Code column links to an endpoint's file once it's built. Until then it names the package it will go in, which may not exist yet. The SQL for every query group except 17 is already at its path in `database/queries/` (30 of 32 groups written, 1 partial; see the [database summary](../database/README.md#query-group-summary)). The Queries column gives directories; the exact files each endpoint runs, in order, are on its **Queries** line in [endpoints/](endpoints/).
+The Code column links to an endpoint's file once it's built. Until then it names the package it will go in, which may not exist yet. The SQL for every query group except 17 is already at its path in `database/queries/` (30 of 33 groups written, 2 partial; see the [database summary](../database/README.md#query-group-summary)). The Queries column gives directories; the exact files each endpoint runs, in order, are on its **Queries** line in [endpoints/](endpoints/).
 
 ### Internal
 
@@ -77,15 +78,15 @@ The Code column links to an endpoint's file once it's built. Until then it names
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
 | [`GET /clubs/{clubId}/events`](endpoints/club-events.md#-get-clubsclubidevents) | [`internal/events/list.go`](internal/events/list.go) | `database/queries/clubs/events/list/` | Built. |
-| [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) | `internal/events/` | `database/queries/events/create/`, shared across route adapters. | Partial; validation and orchestration are reusable after the SQL repair, a single transaction, and extracting authorization. |
-| [`GET /clubs/{clubId}/events/drafts`](endpoints/club-events.md#-get-clubsclubideventsdrafts) | `internal/events/` | `database/queries/clubs/events/drafts/`, which fixes the status to `draft` ([query group 21](../database/README.md#21-club-draft-events)). | N/A as an endpoint; the underlying read query is reusable. |
+| [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) | [`internal/events/create.go`](internal/events/create.go) | `database/queries/events/create/` | Built. |
+| [`GET /clubs/{clubId}/events/drafts`](endpoints/club-events.md#-get-clubsclubideventsdrafts) | [`internal/events/list.go`](internal/events/list.go) | `database/queries/clubs/events/drafts/`, which fixes the status to `draft` ([query group 21](../database/README.md#21-club-draft-events)). | Built. |
 | [`GET /events`](endpoints/events.md#-get-events) | [`internal/events/list.go`](internal/events/list.go) | `database/queries/events/read/` with a list wrapper. | Built. |
 | [`GET /events/{eventId}`](endpoints/events.md#-get-eventseventid) | [`internal/events/get.go`](internal/events/get.go) | `database/queries/events/read/` with a single-event wrapper. | Built. |
 | PDF paths `GET /events/{eventId}/description` and `/clubs` | No separate endpoint; served by `GET /events/{eventId}`. | `database/queries/events/read/` | Partial as separate routes; the combined behavior is reusable. |
 | [`GET /events/{eventId}/images`](endpoints/events.md#-get-eventseventidimages) | `internal/images/` | `database/queries/events/read/` (visibility) and `database/queries/events/images/list/` | Partial; needs a storage-provider abstraction. The query and the posted-visibility check exist. |
-| [`GET /auth/events/{eventId}`](endpoints/event-management.md#-get-autheventseventid) | `internal/events/` | `database/queries/events/read/` and `database/queries/authorization/events/can_manage/`. | Partial; the read and policy primitives exist but aren't combined. |
+| [`GET /auth/events/{eventId}`](endpoints/event-management.md#-get-autheventseventid) | [`internal/events/get.go`](internal/events/get.go) | `database/queries/events/read/` and `database/queries/authorization/events/can_manage/`. | Built. |
 | [`GET /auth/events/{eventId}/images`](endpoints/event-management.md#-get-autheventseventidimages) | `internal/images/` | `database/queries/events/images/list/` plus the shared authorization query. | Partial; needs the policy and a storage adapter. The SQL exists. |
-| [`PATCH /auth/events/{eventId}`](endpoints/event-management.md#-patch-autheventseventid) | `internal/events/` | `database/queries/events/update/` | N/A until built. |
+| [`PATCH /auth/events/{eventId}`](endpoints/event-management.md#-patch-autheventseventid) | [`internal/events/update.go`](internal/events/update.go) | `database/queries/events/update/` | Built. |
 | [`POST /auth/events/{eventId}/thumbnails`](endpoints/event-management.md#-post-autheventseventidthumbnails) | `internal/images/` | N/A for signing; the confirm step would use `database/queries/events/thumbnails/confirm/`. | Partial; the signer is reusable behind a storage-provider abstraction, but authorization and confirmation are missing. |
 | [`POST /auth/events/{eventId}/images`](endpoints/event-management.md#-post-autheventseventidimages) | `internal/images/` | `database/queries/events/images/confirm/` for the confirm step. | Partial; the signer and confirm behavior are reusable after adding the policy, storage adapter, and transaction. |
 | [`DELETE /auth/events/{eventId}`](endpoints/event-management.md#-delete-autheventseventid) | `internal/events/` | `database/queries/events/delete/` | N/A until built. |
@@ -147,11 +148,11 @@ Current behavior of each helper is in [endpoints/internal.md](endpoints/internal
 | --- | --- | --- | --- |
 | Extract verified `sub` and optional email | [`extract_sub.go`](../infrastructure/legacy/utils/auth/extract_sub.go) | Club and event creation, and the membership handlers | Built: the token check in [`internal/auth/cognito.go`](internal/auth/cognito.go), behind the `Verifier` interface |
 | Ensure a student row exists | [`ensure_student.go`](../infrastructure/legacy/utils/auth/ensure_student.go) | All six JWT-attached handlers | Built: `Gate.SignedIn` in [`internal/auth/auth.go`](internal/auth/auth.go) |
-| Check club e-board/owner role | [`club_authorization.go`](../infrastructure/legacy/utils/auth/club_authorization.go) and a duplicate [`lambda/internal` helper](../infrastructure/legacy/lambda/internal/auth/club_authorization/club_authorization.go) | **No deployed handler calls it** | Shared club authorization policy using [query group 13](../database/README.md#13-club-authorization) |
-| Check event-associated club role | [`event_authorization.go`](../infrastructure/legacy/utils/auth/event_authorization.go) and a duplicate [`lambda/internal` helper](../infrastructure/legacy/lambda/internal/auth/event_authorization/event_authorization.go) | **No deployed handler calls it** | Shared event authorization policy using [query group 14](../database/README.md#14-event-authorization) |
+| Check club e-board/owner role | [`club_authorization.go`](../infrastructure/legacy/utils/auth/club_authorization.go) and a duplicate [`lambda/internal` helper](../infrastructure/legacy/lambda/internal/auth/club_authorization/club_authorization.go) | **No deployed handler calls it** | Built: `RequireManager` in [`internal/clubs/clubs.go`](internal/clubs/clubs.go), using [query group 13](../database/README.md#13-club-authorization) |
+| Check event-associated club role | [`event_authorization.go`](../infrastructure/legacy/utils/auth/event_authorization.go) and a duplicate [`lambda/internal` helper](../infrastructure/legacy/lambda/internal/auth/event_authorization/event_authorization.go) | **No deployed handler calls it** | Built: `RequireManager` in [`internal/events/events.go`](internal/events/events.go), using [query group 14](../database/README.md#14-event-authorization) |
 | Format validation errors | [`validation_error.go`](../infrastructure/legacy/utils/errors/validation_error.go) | Club and event create handlers | Built: `web.Invalid` in [`internal/web/error.go`](internal/web/error.go) |
 
-A Cognito JWT establishes identity only. It doesn't establish admin, membership, e-board, owner, or event authority. No handler calls a role check, so each endpoint lists its missing role check as a known issue.
+A Cognito JWT establishes identity only. It doesn't establish admin, membership, e-board, owner, or event authority. No deployed handler calls a role check, so each endpoint lists its missing role check as a known issue.
 
 ## Build order
 
@@ -160,7 +161,7 @@ The pieces depend on each other in this order. Each step needs the ones before i
 1. **Built.** The server, JSON responses, sign-in, and the caller's students row.
 2. **Built.** The public reads.
 3. **Built.** The `/me` reads, and joining and leaving a club.
-4. The role checks, then creating and updating events.
+4. **Built.** The role checks, then creating and updating events.
 5. Creating clubs, and storage: signing uploads and confirming them.
 6. The other planned (⬜) routes, each when a screen needs it.
 7. Switching the frontends from the Lambda handlers to this server. `infrastructure/legacy/` stays the working reference until that switch is reviewed.

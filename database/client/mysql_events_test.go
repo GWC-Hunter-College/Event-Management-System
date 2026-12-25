@@ -291,11 +291,11 @@ var eventQueryTests = map[string]func(*testDB){
 		db.read(&got, path, hackathon)
 		equal(db.T, "the hackathon", got, eventForUpdate{
 			hackathon, ptr(hackathonFlyer), "Fall Community Hackathon", ptr("Library Hall"), ptr("https://events.example.edu/hackathon"), "posted",
-			day(12, 13, 0), day(13, 1, 0), "America/New_York", ptr("A full-day hackathon co-hosted by the CS, Math and Robotics clubs."), ptr(hunterCS),
+			day(12, 13, 0), day(13, 1, 0), "America/New_York", ptr("A full-day hackathon co-hosted by the CS, Math and Robotics clubs."), ptr(hunterCS), clubIDs{math, robotics},
 		})
 		db.read(&bare, path, gameNight)
 		equal(db.T, "a bare draft", bare, eventForUpdate{
-			gameNight, nil, "Game Night", nil, nil, "draft", day(20, 22, 0), day(21, 1, 0), "America/New_York", nil, ptr(gwc),
+			gameNight, nil, "Game Night", nil, nil, "draft", day(20, 22, 0), day(21, 1, 0), "America/New_York", nil, ptr(gwc), clubIDs{},
 		})
 		db.noRow(path, musicNight) // deleted
 		db.noRow(path, noEvent)
@@ -396,6 +396,7 @@ type eventForUpdate struct {
 	Timezone    string    `db:"timezone"`
 	Description *string   `db:"description"`
 	OwnerClubID *int      `db:"owner_club_id"`
+	Associates  clubIDs   `db:"associate_club_ids"`
 }
 
 type galleryRow struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"reflect"
@@ -307,6 +308,8 @@ func TestTransactionFailures(t *testing.T) {
 	}
 }
 
+var errDeadlock = &mysql.MySQLError{Number: 1213, Message: "Deadlock found when trying to get lock; try restarting transaction"}
+
 func TestWithTx(t *testing.T) {
 	failure := errors.New("the callback failed")
 	// readThenWrite reads a student, decides on what it read, and then writes.
@@ -369,6 +372,36 @@ func TestWithTx(t *testing.T) {
 		mock.ExpectCommit().WillReturnError(failure)
 		if err := c.WithTx(ctx, func(*Tx) error { return nil }); !errors.Is(err, failure) {
 			t.Fatalf("error = %v, want %v", err, failure)
+		}
+	})
+	t.Run("starts over after a deadlock", func(t *testing.T) {
+		c, mock := mockClient(t)
+		mock.ExpectBegin()
+		mock.ExpectExec(statement(t, insertPath)).WithArgs("GWC").WillReturnResult(sqlmock.NewResult(41, 1))
+		mock.ExpectExec(statement(t, infoPath)).WithArgs(1).WillReturnError(fmt.Errorf("wrapped: %w", errDeadlock))
+		mock.ExpectRollback()
+		mock.ExpectBegin()
+		mock.ExpectExec(statement(t, insertPath)).WithArgs("GWC").WillReturnResult(sqlmock.NewResult(42, 1))
+		mock.ExpectExec(statement(t, infoPath)).WithArgs(1).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectCommit()
+		// ExecMulti runs in WithTx. Its results are the second attempt's alone.
+		results, err := c.ExecMulti(ctx, []Query{NewQuery(insertPath, "GWC"), NewQuery(infoPath, 1)})
+		if err != nil || len(results) != 2 {
+			t.Fatalf("%d results, error %v", len(results), err)
+		}
+		if id, err := results[0].LastInsertId(); err != nil || id != 42 {
+			t.Errorf("id = %d, %v, want the second attempt's 42", id, err)
+		}
+	})
+	t.Run("gives up after three deadlocks", func(t *testing.T) {
+		c, mock := mockClient(t)
+		for range 3 {
+			mock.ExpectBegin()
+			mock.ExpectRollback()
+		}
+		runs := 0
+		if err := c.WithTx(ctx, func(*Tx) error { runs++; return errDeadlock }); !errors.Is(err, errDeadlock) || runs != 3 {
+			t.Fatalf("ran %d times, error = %v", runs, err)
 		}
 	})
 	t.Run("doesn't run the callback without a transaction", func(t *testing.T) {

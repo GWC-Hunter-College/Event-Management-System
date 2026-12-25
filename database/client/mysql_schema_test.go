@@ -1,6 +1,8 @@
 package client
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -29,8 +31,8 @@ func TestSchemaUpDownUp(t *testing.T) {
 	db := newEmptyDB(t, loadTime)
 	db.migrateUp()
 	first := db.schemaDump()
-	// 17 tables, 3 views and the topic rows.
-	equal(t, "objects created", len(first), 21)
+	// 18 tables, 3 views and the topic rows.
+	equal(t, "objects created", len(first), 22)
 	for name, statement := range first {
 		if statement == "" {
 			t.Errorf("no definition for %s", name)
@@ -106,7 +108,15 @@ func TestConstraintsRejectBadData(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := seeded.client.conn.Exec(test.statement, test.args...)
 			wantMySQLError(t, err, test.number, test.detail)
+			// The API tells constraints apart by name, whatever the error is wrapped in.
+			if err := fmt.Errorf("saving: %w", err); !Violates(err, test.detail) || Violates(err, "uq_clubs_nickname") {
+				t.Errorf("Violates doesn't find %s in %v", test.detail, err)
+			}
 		})
+	}
+
+	if Violates(nil, "uq_clubs_name") || Violates(errors.New("uq_clubs_name"), "uq_clubs_name") {
+		t.Error("Violates finds a constraint where MySQL refused nothing")
 	}
 
 	// The edges of the same rules, which are allowed.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/server"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/dbtest"
 )
@@ -29,7 +31,8 @@ type API struct {
 	testing.TB
 	URL     string
 	Cognito *Cognito
-	SQL     *sql.DB // to set up a test, or to see what a request changed
+	DB      *client.Client // the server's own
+	SQL     *sql.DB        // to set up a test, or to see what a request changed
 }
 
 // New starts a server for this test alone. Without a MySQL server, it skips the test.
@@ -49,7 +52,7 @@ func New(t testing.TB) *API {
 	direct := sql.OpenDB(connector)
 	t.Cleanup(func() { direct.Close() })
 
-	a := &API{TB: t, Cognito: NewCognito(t), SQL: direct}
+	a := &API{TB: t, Cognito: NewCognito(t), DB: db, SQL: direct}
 	server := httptest.NewServer(server.New(server.Deps{
 		DB:             db,
 		Tokens:         auth.NewCognito(a.Cognito.Issuer, a.Cognito.ClientID),
@@ -75,6 +78,74 @@ func (a *API) Run(statement string, args ...any) {
 	a.Helper()
 	if _, err := a.SQL.Exec(statement, args...); err != nil {
 		a.Fatalf("%s: %v", statement, err)
+	}
+}
+
+// WantHistory checks the entries that a club or an event has in the edit history, oldest
+// first. Each is a JSON object: action, label, actor, role, clubs, old and new.
+func (a *API) WantHistory(entity string, id int, want ...string) {
+	a.Helper()
+	rows, err := a.SQL.Query(`SELECT JSON_OBJECT('action', action, 'label', entity_label, 'actor', fk_actor_id, 'role', actor_role,
+		'clubs', club_ids, 'old', old_values, 'new', new_values) FROM audit_log WHERE entity_type = ? AND entity_id = ? ORDER BY id`, entity, id)
+	if err != nil {
+		a.Fatal(err)
+	}
+	defer rows.Close()
+	got := []any{}
+	for rows.Next() {
+		var entry string
+		if err := rows.Scan(&entry); err != nil {
+			a.Fatal(err)
+		}
+		got = append(got, parse(a, entry))
+	}
+	if err := rows.Err(); err != nil {
+		a.Fatal(err)
+	}
+	expected := []any{}
+	for _, entry := range want {
+		expected = append(expected, parse(a, entry))
+	}
+	if !reflect.DeepEqual(got, expected) {
+		a.Errorf("the history of %s %d\n got %s\nwant %s", entity, id, indent(got), indent(expected))
+	}
+}
+
+// With returns a JSON object with some fields replaced or added, for an expected answer
+// that's nearly the same as another.
+func (a *API) With(object, fields string) string {
+	a.Helper()
+	changed := map[string]any{}
+	for _, text := range []string{object, fields} {
+		// Reading a second object into a map keeps what the first one had.
+		if err := json.Unmarshal([]byte(text), &changed); err != nil {
+			a.Fatalf("not a JSON object: %v\n%s", err, text)
+		}
+	}
+	return indent(changed)
+}
+
+func parse(t testing.TB, text string) (value any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(text), &value); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, text)
+	}
+	return value
+}
+
+// WantRefusal checks the error that a permission check returned: its status and message,
+// or "" for none.
+func WantRefusal(t testing.TB, what string, err error, want string) {
+	t.Helper()
+	got := ""
+	var refusal *web.Error
+	if errors.As(err, &refusal) {
+		got = refusal.Error()
+	} else if err != nil {
+		t.Fatalf("%s: %v", what, err)
+	}
+	if got != want {
+		t.Errorf("%s: got %q, want %q", what, got, want)
 	}
 }
 
@@ -130,10 +201,8 @@ func (a *API) SendWith(header http.Header, method, path, body string) Response {
 // Want checks the status, and that the body holds the same JSON as body.
 func (r Response) Want(status int, body string) {
 	r.Helper()
-	var want, got any
-	if err := json.Unmarshal([]byte(body), &want); err != nil {
-		r.Fatalf("the test's own JSON is wrong: %v\n%s", err, body)
-	}
+	want := parse(r, body)
+	var got any
 	if err := json.Unmarshal([]byte(r.Body), &got); err != nil {
 		r.Errorf("%s = %d, not JSON: %s", r.Request, r.Status, r.Body)
 		return
@@ -151,6 +220,21 @@ func (r Response) WantError(status int, message string) {
 		r.Fatal(err)
 	}
 	r.Want(status, string(body))
+}
+
+// WantInvalid checks a refusal that says what's wrong with each field: a field's name,
+// then its message, then the next field's name, and so on.
+func (r Response) WantInvalid(fields ...string) {
+	r.Helper()
+	problems := []web.FieldError{}
+	for i := 0; i < len(fields); i += 2 {
+		problems = append(problems, web.FieldError{Field: fields[i], Message: fields[i+1]})
+	}
+	body, err := json.Marshal(map[string]any{"error": "Validation failed", "errors": problems})
+	if err != nil {
+		r.Fatal(err)
+	}
+	r.Want(http.StatusBadRequest, string(body))
 }
 
 // Read reads the body of a successful response into dest.

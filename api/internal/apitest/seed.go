@@ -6,9 +6,14 @@ const (
 	Kelly   = "11111111-1111-1111-1111-111111111111" // owner of GWC, member of Cooking
 	Kyle    = "22222222-2222-2222-2222-222222222222" // an admin, and on GWC's e-board
 	Shohruz = "33333333-3333-3333-3333-333333333333" // owner of Hunter CS, with David
+	Anthony = "44444444-4444-4444-4444-444444444444" // on GWC's e-board, member of Cooking
+	Maria   = "55555555-5555-5555-5555-555555555555" // owner of Cooking
 	James   = "66666666-6666-6666-6666-666666666666" // on Cooking's e-board
 	Li      = "88888888-8888-8888-8888-888888888888" // member of GWC and Hunter CS
 	David   = "99999999-9999-9999-9999-999999999999" // owner of Hunter CS, with Shohruz
+	Fatima  = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" // an admin, owner of Hiking, member of Math
+	Aaron   = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" // owner of Math
+	Ryan    = "ffffffff-ffff-ffff-ffff-ffffffffffff" // owner of Music
 	Olivia  = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee" // owner of Art
 
 	Newcomer = "00000000-0000-0000-0000-000000000000" // not in the seed

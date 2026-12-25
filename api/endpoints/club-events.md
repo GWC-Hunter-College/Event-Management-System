@@ -146,7 +146,21 @@ Creates a draft event, links it to the club as owner and to any associate clubs,
 - **Errors:** `401` (API Gateway), `403` not a manager of the club, `404` unknown club, `400` validation with `"errors": [{"field", "message"}]`, `500` database failure.
 - **Writes:** event, owner link, associate links, and description in one transaction.
 
-**Queries** (5; steps 3–6 in one transaction): 1. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, `404`) → 2. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, `403`) → 3. [`events/create/INSERT_event.sql`](../../database/queries/events/create/INSERT_event.sql) (write, its last insert id is the event id) → 4. [`events/create/INSERT_event_description.sql`](../../database/queries/events/create/INSERT_event_description.sql) (write, if there is a description) → 5. [`events/create/INSERT_event_club_link.sql`](../../database/queries/events/create/INSERT_event_club_link.sql) (write, the owner link, `TRUE`) → 6. [`events/create/INSERT_event_club_link.sql`](../../database/queries/events/create/INSERT_event_club_link.sql) (write, once per associate, `FALSE`, deduplicated). A bad associate id fails its foreign key and rolls everything back.
+**In the new server:** built, `Create` in [`internal/events/create.go`](../internal/events/create.go), to the proposal. The rules for the fields are in [`body.go`](../internal/events/body.go), and [`PATCH /auth/events/{eventId}`](event-management.md#-patch-autheventseventid) shares them. They fill in what the proposal leaves open:
+
+- One `400` lists every problem, and names a field by its path in the body:
+
+  ```json
+  { "error": "Validation failed", "errors": [{ "field": "event.title", "message": "is required" }] }
+  ```
+
+- Text is trimmed. `null` and blank text are the same as leaving an optional text field out.
+- `title`, `location`, and `rsvpLink` take up to 255 characters, and `description` up to 16,383, which always fits its column.
+- `rsvpLink` has to start with `http://` or `https://`. The event page shows no other link, and one like `javascript:…` would run code in the reader's browser.
+- Times are kept to the second.
+- An associate that doesn't exist is a `400` on `associates`.
+
+**Queries** (7; steps 3–8 in one transaction): 1. [`clubs/get/EXISTS_club.sql`](../../database/queries/clubs/get/EXISTS_club.sql) (read, `404`) → 2. [`authorization/clubs/can_manage/IS_student_authorized_club.sql`](../../database/queries/authorization/clubs/can_manage/IS_student_authorized_club.sql) (auth, `403`) → 3. [`events/create/INSERT_event.sql`](../../database/queries/events/create/INSERT_event.sql) (write, its last insert id is the event id) → 4. [`events/create/INSERT_event_description.sql`](../../database/queries/events/create/INSERT_event_description.sql) (write, if there is a description) → 5. [`events/create/INSERT_event_club_link.sql`](../../database/queries/events/create/INSERT_event_club_link.sql) (write, the owner link, `TRUE`) → 6. [`events/create/INSERT_event_club_link.sql`](../../database/queries/events/create/INSERT_event_club_link.sql) (write, once per associate, `FALSE`, deduplicated) → 7. [`audit/create/SELECT_actor_role.sql`](../../database/queries/audit/create/SELECT_actor_role.sql) (read, the caller's role, for the history) → 8. [`audit/create/INSERT_audit_entry.sql`](../../database/queries/audit/create/INSERT_audit_entry.sql) (write, the [edit history](../../database/README.md#33-edit-history)). A bad associate id fails its foreign key and rolls everything back.
 
 **Code:** route [`club_routes.go`](../../infrastructure/legacy/gateway/routes/club_routes.go) · handler [`clubs/clubId/events/post/post.go`](../../infrastructure/legacy/lambda/api/clubs/clubId/events/post/post.go) · SQL [`events/INSERT_event.sql`](../../infrastructure/legacy/utils/query_client/queries/events/INSERT_event.sql), [`events/INSERT_event_club_link.sql`](../../infrastructure/legacy/utils/query_client/queries/events/INSERT_event_club_link.sql), and [`events/INSERT_event_description.sql`](../../infrastructure/legacy/utils/query_client/queries/events/INSERT_event_description.sql) · [query group 12](../../database/README.md#12-create-event-draft)
 
@@ -171,6 +185,8 @@ Lists a club's drafted events for its e-board and owners (PDF: check the caller'
   ```
 
   Drafts may have no flyer (`thumbnailUrl` absent), which the step-1 panel shows as "no flyer yet".
+
+**In the new server:** built, `Drafts` in [`internal/events/list.go`](../internal/events/list.go), to the proposal. A co-host's e-board can edit the draft, so it's in that club's list too.
 
 **Status:** ⬜ Not built. The legacy `SELECT_club_events.sql` is status-parameterized, but its only handler always passes `posted`. The module's drafts query fixes the status to `draft` in the SQL, so no caller can choose it ([query group 21](../../database/README.md#21-club-draft-events)).
 

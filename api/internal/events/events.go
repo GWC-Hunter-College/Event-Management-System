@@ -5,12 +5,15 @@ package events
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/storage"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
 )
 
@@ -124,4 +127,26 @@ func (row row) event(ctx context.Context, files storage.Files) (Event, error) {
 	// The view promises no order, and a changing one would make pages flicker.
 	slices.SortFunc(event.Owners.Associates, func(a, b Host) int { return cmp.Compare(a.ID, b.ID) })
 	return event, nil
+}
+
+// RequireManager lets through the e-board and owners of every club linked to an event, the
+// co-hosts' too. An unknown or deleted event is a 404, and anyone else gets a 403: being an
+// admin or the event's author gives no rights over it.
+func RequireManager(ctx context.Context, db client.Runner, student string, event int) error {
+	var status string
+	err := db.Get(ctx, &status, client.NewQuery("events/read/SELECT_event_status.sql", event))
+	if errors.Is(err, sql.ErrNoRows) {
+		return notFound(event)
+	}
+	if err != nil {
+		return err
+	}
+	var manager bool
+	if err := db.Get(ctx, &manager, client.NewQuery("authorization/events/can_manage/IS_student_authorized_event.sql", event, student)); err != nil {
+		return err
+	}
+	if !manager {
+		return web.Forbidden("Only the e-board and owners of the event's clubs can do this")
+	}
+	return nil
 }

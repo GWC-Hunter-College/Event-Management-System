@@ -59,7 +59,8 @@ An event's author, or an admin, gets no management rights beyond the linked club
 | [F1](#f1-on-delete-behavior) | No `ON DELETE` actions | The target policy, applied | Admin purge; future club and account deletion |
 | [V1](#v1-read-views) | Every event read repeats the same joins | Views `event_details`, `club_details`, and `announcement_details` | Every club, event, and announcement read |
 | [A1](#a1-announcements) | No announcements | `announcements`, `announcements_to_clubs` | The Announcements tab (Later) |
-| [H1](#h1-event-edit-history), [H2](#h2-event-tags) | Older designs: edit history, event tags | Note only | Not covered by the API yet |
+| [H1](#h1-edit-history) | No record of who changed what | `audit_log` | Every write to a club or an event |
+| [H2](#h2-event-tags) | Older design: event tags | Note only | Not covered by the API yet |
 
 ## Images
 
@@ -104,7 +105,7 @@ Decision 5, with `images.deleted_at` from decision 4. Foreign keys from uses to 
 - **Invariant:** a referenced image never has `deleted_at` set, except through an event that is itself soft-deleted.
 - **Purge** (`POST /admins/purge`, decision 8): once a file has been deleted for more than 30 days, hard-deletes the row, then deletes the S3 object. See [S2](#s2-deleting-an-event) for the order.
 - **Failed object deletes** leave an orphan object, which is harmless: the row is already gone, so nothing points at it. The row is deleted first so a failure can never leave a row pointing at a missing object.
-- If edit history (H1) should show past flyers, a replaced flyer must be kept while a revision references it. The release query's reference check handles that once revisions reference images.
+- Edit history (H1) records a replaced logo or flyer by its id only, so it never keeps a file alive.
 
 **Endpoints:** `DELETE /images/{imageId}` (Later), logo and flyer replacement in the confirms (Now).
 
@@ -248,7 +249,7 @@ Writes replace the whole list: delete the club's rows, then insert with `slot` =
 
 No schema change beyond what's elsewhere here:
 
-- It updates the `events` row in place, which keeps `events.id` stable. That's what H1 needs.
+- It updates the `events` row in place, which keeps `events.id` stable. That's what the edit history (H1) needs.
 - `event_descriptions` has a primary key (M1), so the description is an upsert.
 - `updated_at` is maintained by T2, with the explicit bump.
 - Status changes are the guarded `UPDATE`s from S3.
@@ -329,7 +330,7 @@ The November schema's foreign keys declared no action, so every one was `RESTRIC
 | Kind of reference | `ON DELETE` | Foreign keys |
 | --- | --- | --- |
 | Part of its parent | `CASCADE` | `student_info`, `club_info`, `verified_clubs`, `club_tags`, `event_descriptions`, `event_tags`, and the event side of `events_to_clubs` and `event_images` |
-| Attribution | `SET NULL` | `images.fk_uploaded_by`, `events.fk_author_id` |
+| Attribution | `SET NULL` | `images.fk_uploaded_by`, `events.fk_author_id`, `audit_log.fk_actor_id` |
 | Use of a shared file | `RESTRICT` (the in-use check I4 relies on) | `clubs.fk_logo_id`, `events.fk_thumbnail_id`, `event_images.fk_image_id` |
 | Membership and ownership | `RESTRICT` until club and account deletion are designed | `club_members`, `admins`, the club side of `events_to_clubs`, `images.fk_club_id` |
 
@@ -360,20 +361,24 @@ Added after the review, for the club page's Announcements tab (Later). Modelled 
 
 ## Older designs
 
-Noted only, so today's schema doesn't block them. Nothing here is designed.
+Designs the older schemas had. The first came back in another form. The second is noted only, so today's schema doesn't block it.
 
-### H1. Event edit history
+### H1. Edit history
 
-The July 2025 schema ([`history/07_11_2025_create_core_tables_up.sql`](../migrations/history/07_11_2025_create_core_tables_up.sql)) had `EVENT_VERSIONS` (author, name, image, status, date, `type` create/edit/delete, timestamp), with `EVENTS` pointing at `current_version_id` and `original_version_id`. coverage.md lists edit history under "Not covered by the API yet".
+The July 2025 schema ([`history/07_11_2025_create_core_tables_up.sql`](../migrations/history/07_11_2025_create_core_tables_up.sql)) had `EVENT_VERSIONS`: a full copy of the event per version (author, name, image, status, date, `type` create/edit/delete, timestamp), with `EVENTS` pointing at `current_version_id` and `original_version_id`. The November schema dropped it.
 
-The baseline stays compatible with an append-only `event_revisions` table, written in the same transaction as each `PATCH`, delete, or status change. What keeps that possible:
+**In the baseline:** `audit_log`, one append-only table for clubs, events, and announcements. Each change writes one row in its own transaction: who made it, in what role, when, and the fields that changed, before and after, as JSON. What it holds, and the queries, are in [query group 33](../README.md#33-edit-history).
 
-- Updating in place with a stable `events.id` (E1).
-- Soft-deleting instead of deleting on the request (S2). A revision table would need its own answer for the purge, which hard-deletes.
-- `fk_author_id` meaning the creator (a revision would record each editor).
-- Not hard-deleting a replaced flyer while a revision references it (I4).
+**Why a log, not versions.** People ask "who changed this, and what did it say before?" A log answers that in one row. A version table answers "what did it look like on that day", and needs one table for each kind of thing, with every new column added twice. MySQL triggers were ruled out as in S3: a trigger would hide the rule, and it doesn't know who the caller is. The full comparison, and the history endpoints that aren't built yet, are in `docs/proposals/edit-history.md` on the `docs/feature-proposals` branch.
 
-Avoid the July indirection, where every read goes through `current_version_id`.
+**What it relies on:**
+
+- Events are updated in place, with a stable `events.id` (E1).
+- A request only soft-deletes (S2). The purge hard-deletes, and must take the entries of what it purges with it.
+- `fk_author_id` means the creator. The log has every later editor.
+- `entity_id` has no foreign key, so an entry outlives what it describes. `fk_actor_id` becomes `NULL` when the student's row is deleted (F1).
+
+**Endpoints:** every one that changes a club or an event. None reads the history yet.
 
 ### H2. Event tags
 
@@ -383,7 +388,7 @@ Avoid the July indirection, where every read goes through `current_version_id`.
 
 [`2026_09_29_baseline_up.sql`](../migrations/schema/2026_09_29_baseline_up.sql) creates every table, loads the six topics, and creates the three views. `clubs.fk_logo_id` and `images.fk_club_id` form a cycle, so `images` is created first and its foreign key to `clubs` is added with one `ALTER` after `clubs` exists. [`_down.sql`](../migrations/schema/2026_09_29_baseline_down.sql) drops the views, drops that foreign key, and drops every table, children first. It destroys all data and is only for rebuilding a local or test database.
 
-The seed, [`seed/2026_09_29_baseline_seed.sql`](../migrations/seed/2026_09_29_baseline_seed.sql), is development data. It uses explicit ids and times relative to the day it's loaded, so it always has past, ongoing, and upcoming events. It covers drafts (one with no location), a cancelled event, multi-club events, an event with no description, an event soft-deleted 3 days ago (restorable) and one 45 days ago (purgeable), a flyer that's also in its gallery, one photo in two galleries, soft-deleted images, a club with no `club_info`, a club with two owners, a student with a `NULL` email, and announcements: posted, a draft with no body, one shared by three clubs, one soft-deleted 5 days ago, and one 40 days ago.
+The seed, [`seed/2026_09_29_baseline_seed.sql`](../migrations/seed/2026_09_29_baseline_seed.sql), is development data. It uses explicit ids and times relative to the day it's loaded, so it always has past, ongoing, and upcoming events. It covers drafts (one with no location), a cancelled event, multi-club events, an event with no description, an event soft-deleted 3 days ago (restorable) and one 45 days ago (purgeable), a flyer that's also in its gallery, one photo in two galleries, soft-deleted images, a club with no `club_info`, a club with two owners, a student with a `NULL` email, and announcements: posted, a draft with no body, one shared by three clubs, one soft-deleted 5 days ago, and one 40 days ago. The edit history has one entry of each kind the API writes first.
 
 ### How it was tested
 

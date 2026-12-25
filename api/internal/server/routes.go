@@ -35,11 +35,15 @@ func routes(deps Deps) []route {
 		{"GET /clubs", clubs.List},
 		{"GET /clubs/{clubId}", clubs.Get},
 		{"GET /clubs/{clubId}/events", events.ListForClub},
+		{"POST /clubs/{clubId}/events", signedIn(events.Create)},
+		{"GET /clubs/{clubId}/events/drafts", signedIn(events.Drafts)},
 		{"POST /clubs/{clubId}/members/me", signedIn(memberships.Join)},
 		{"DELETE /clubs/{clubId}/members/me", signedIn(memberships.Leave)},
 
 		{"GET /events", events.List},
 		{"GET /events/{eventId}", events.Get},
+		{"GET /auth/events/{eventId}", signedIn(events.GetForManager)},
+		{"PATCH /auth/events/{eventId}", signedIn(events.Update)},
 	}
 }
 

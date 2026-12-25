@@ -292,13 +292,14 @@ The planning PDF has an admin page for verifying clubs and managing admins. The 
 
 ## Schema needs
 
-The proposals above needed these schema changes. There's no live database yet, so they're written straight into the [baseline schema](../database/migrations/schema/2026_09_29_baseline_up.sql) rather than a migration. See the [schema review](../database/docs/schema-review.md).
+The proposals above, and recording who changes what, needed these schema changes. There's no live database yet, so they're written straight into the [baseline schema](../database/migrations/schema/2026_09_29_baseline_up.sql) rather than a migration. See the [schema review](../database/docs/schema-review.md).
 
 | Change | For | Need |
 | --- | --- | --- |
 | `events.status` is `draft`, `posted`, or `cancelled`; `DELETE` sets `deleted_at` | M10 | Now |
 | `images.alt_text` ([decision 4](README.md#decisions)) | M11 | Now |
 | `topics` and `club_tags (fk_club_id, slot, tag)`: lowercase topic keys, at most 3 per club, enforced by the database ([decision 5](README.md#decisions)) | M13 | Now |
+| `audit_log`: who changed a club or an event, when, and the fields before and after | [Edit history](../database/README.md#33-edit-history), recorded from the first write endpoint on | Now |
 
 The queries these proposals need, including member count, club topics, club update, the event update, the drafts list, the thumbnail confirms, and creator ownership, are in [database/queries](../database/README.md#directory-layout).
 
@@ -307,5 +308,5 @@ The queries these proposals need, including member count, club topics, club upda
 - Board tab (club photo and note wall)
 - Event reminders
 - Import and export
-- Edit history
+- Edit history: changes are [recorded](../database/README.md#33-edit-history), but no endpoint or screen shows them
 - Caching

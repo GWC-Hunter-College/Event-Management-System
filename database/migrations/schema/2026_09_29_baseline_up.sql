@@ -237,6 +237,35 @@ CREATE TABLE `announcements_to_clubs` (
   CONSTRAINT `fk_announcements_to_clubs_club` FOREIGN KEY (`fk_club_id`) REFERENCES `clubs` (`id`)
 );
 
+-- Edit history: one row per change to a club, an event or an announcement, written in
+-- the same transaction as the change. Append-only: nothing updates a row, and only an
+-- admin's purge deletes one.
+--   entity_id has no foreign key, so the history outlives what it describes.
+--   entity_label is the name or title at the time, for lists and for what was purged.
+--   actor_role is the actor's role at the time, because roles change.
+--   club_ids lists the clubs whose e-board may read the row: an event's owner club and
+--   co-hosts, before and after the change. The multi-valued index is for MEMBER OF.
+--   old_values and new_values hold only the fields that changed, by their API names. A
+--   created row has only new_values. A deleted, restored or purged row has neither.
+CREATE TABLE `audit_log` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `entity_type` ENUM ('club', 'event', 'announcement') NOT NULL,
+  `entity_id` INT NOT NULL,
+  `entity_label` VARCHAR(255) NOT NULL,
+  `action` ENUM ('created', 'updated', 'posted', 'cancelled', 'deleted', 'restored', 'purged') NOT NULL,
+  `fk_actor_id` CHAR(36) NULL,
+  `actor_role` ENUM ('owner', 'eboard', 'admin') NULL,
+  `club_ids` JSON NOT NULL,
+  `old_values` JSON NULL,
+  `new_values` JSON NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_log_entity` (`entity_type`, `entity_id`, `id`),
+  KEY `idx_audit_log_club_ids` ((CAST(`club_ids` AS UNSIGNED ARRAY))),
+  KEY `idx_audit_log_actor` (`fk_actor_id`),
+  CONSTRAINT `fk_audit_log_actor` FOREIGN KEY (`fk_actor_id`) REFERENCES `students` (`id`) ON DELETE SET NULL
+);
+
 -- event_details: one row per event that isn't soft-deleted, with everything the
 -- event object needs. Every event read selects from it, so the soft-delete filter
 -- and the flyer, description, photo count and club columns are written once.

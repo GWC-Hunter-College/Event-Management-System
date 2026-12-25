@@ -24,6 +24,7 @@ api/
     ├── auth/            who is calling: Cognito tokens, and the caller's students row
     ├── storage/         links to image files: the Files interface, and S3 behind it
     ├── clubs/           the club endpoints
+    ├── events/          the event endpoints, and the event object they share
     └── apitest/         what the tests share: the whole server on a seeded database,
                          with stand-ins for Cognito and S3
 ```
@@ -73,11 +74,11 @@ The Code column links to an endpoint's file once it's built. Until then it names
 
 | Endpoint | Code | Queries | Reusable |
 | --- | --- | --- | --- |
-| [`GET /clubs/{clubId}/events`](endpoints/club-events.md#-get-clubsclubidevents) | `internal/events/` | `database/queries/clubs/events/list/` | Yes, after extracting the HTTP and database adapters. |
+| [`GET /clubs/{clubId}/events`](endpoints/club-events.md#-get-clubsclubidevents) | [`internal/events/list.go`](internal/events/list.go) | `database/queries/clubs/events/list/` | Built. |
 | [`POST /clubs/{clubId}/events`](endpoints/club-events.md#-post-clubsclubidevents) | `internal/events/` | `database/queries/events/create/`, shared across route adapters. | Partial; validation and orchestration are reusable after the SQL repair, a single transaction, and extracting authorization. |
 | [`GET /clubs/{clubId}/events/drafts`](endpoints/club-events.md#-get-clubsclubideventsdrafts) | `internal/events/` | `database/queries/clubs/events/drafts/`, which fixes the status to `draft` ([query group 21](../database/README.md#21-club-draft-events)). | N/A as an endpoint; the underlying read query is reusable. |
-| [`GET /events`](endpoints/events.md#-get-events) | `internal/events/` | `database/queries/events/read/` with a list wrapper. | Yes, after extracting the HTTP and database adapters. |
-| [`GET /events/{eventId}`](endpoints/events.md#-get-eventseventid) | `internal/events/` | `database/queries/events/read/` with a single-event wrapper. | Yes, after extracting the HTTP and database adapters. |
+| [`GET /events`](endpoints/events.md#-get-events) | [`internal/events/list.go`](internal/events/list.go) | `database/queries/events/read/` with a list wrapper. | Built. |
+| [`GET /events/{eventId}`](endpoints/events.md#-get-eventseventid) | [`internal/events/get.go`](internal/events/get.go) | `database/queries/events/read/` with a single-event wrapper. | Built. |
 | PDF paths `GET /events/{eventId}/description` and `/clubs` | No separate endpoint; served by `GET /events/{eventId}`. | `database/queries/events/read/` | Partial as separate routes; the combined behavior is reusable. |
 | [`GET /events/{eventId}/images`](endpoints/events.md#-get-eventseventidimages) | `internal/images/` | `database/queries/events/read/` (visibility) and `database/queries/events/images/list/` | Partial; needs a storage-provider abstraction. The query and the posted-visibility check exist. |
 | [`GET /auth/events/{eventId}`](endpoints/event-management.md#-get-autheventseventid) | `internal/events/` | `database/queries/events/read/` and `database/queries/authorization/events/can_manage/`. | Partial; the read and policy primitives exist but aren't combined. |
@@ -155,7 +156,7 @@ A Cognito JWT establishes identity only. It doesn't establish admin, membership,
 The pieces depend on each other in this order. Each step needs the ones before it.
 
 1. **Built.** The server, JSON responses, sign-in, and the caller's students row.
-2. The public reads, before any write.
+2. **Built.** The public reads.
 3. Memberships and the `/me` reads.
 4. The role checks, then creating and updating events.
 5. Creating clubs, and storage: signing uploads and confirming them.

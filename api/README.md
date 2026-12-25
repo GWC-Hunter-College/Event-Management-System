@@ -157,12 +157,12 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | 🔴 | GET | `/clubs/{clubId}/eboard` | Lists a club's e-board and owners. | ⬜ | | Later | 3 | [memberships.md](endpoints/memberships.md#-get-clubsclubideboard) |
 | 🔴 | PUT | `/clubs/{clubId}/members/roles` | Promotes or demotes a member (owners only). | ⬜ | | Later | 5 | [memberships.md](endpoints/memberships.md#-put-clubsclubidmembersroles) |
 | **Club events** | | | | | | | | |
-| 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
+| 🟢 | GET | `/clubs/{clubId}/events` | Lists a club's posted events. | ✅ | [Built](internal/events/list.go) | Now | 2 | [club-events.md](endpoints/club-events.md#-get-clubsclubidevents) |
 | 🔴 | POST | `/clubs/{clubId}/events` | Creates a draft event. Broken: invalid SQL. | 🟨 | | Now | 5 | [club-events.md](endpoints/club-events.md#-post-clubsclubidevents) |
 | 🔴 | GET | `/clubs/{clubId}/events/drafts` | Lists a club's draft events, for its e-board and owners. | ⬜ | | Now | 3 | [club-events.md](endpoints/club-events.md#-get-clubsclubideventsdrafts) |
 | **Events** | | | | | | | | |
-| 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | | Now | 1 | [events.md](endpoints/events.md#-get-events) |
-| 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
+| 🟢 | GET | `/events` | Lists posted events in a date window. | ✅ | [Built](internal/events/list.go) | Now | 1 | [events.md](endpoints/events.md#-get-events) |
+| 🟢 | GET | `/events/{eventId}` | Returns one posted event with its description and clubs. | ✅ | [Built](internal/events/get.go) | Now | 2 | [events.md](endpoints/events.md#-get-eventseventid) |
 | 🟢 | GET | `/events/{eventId}/images` | Public gallery for a posted event. | ⬜ | | Later | 2 | [events.md](endpoints/events.md#-get-eventseventidimages) |
 | **Event management (`/auth/events`)** | | | | | | | | |
 | 🔴 | GET | `/auth/events/{eventId}` | Returns an event in any status, for its managers. | ⬜ | | Now | 3 | [event-management.md](endpoints/event-management.md#-get-autheventseventid) |

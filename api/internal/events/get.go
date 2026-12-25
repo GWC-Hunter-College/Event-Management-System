@@ -1,0 +1,75 @@
+package events
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
+	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
+)
+
+// Get is GET /events/{eventId}. It returns posted and cancelled events, and an unverified
+// club's too. Drafts and deleted events don't exist, as far as it says.
+func (e Endpoints) Get(w http.ResponseWriter, r *http.Request) error {
+	id, err := web.ID(r, "eventId")
+	if err != nil {
+		return err
+	}
+	return e.writeEvent(w, r, id, true)
+}
+
+// writeEvent answers with one event. With publicOnly, only a posted or cancelled one.
+func (e Endpoints) writeEvent(w http.ResponseWriter, r *http.Request, id int, publicOnly bool) error {
+	event, err := e.read(r.Context(), id, publicOnly)
+	if err != nil {
+		return err
+	}
+	return web.JSON(w, struct {
+		Message string `json:"message"`
+		Event   Detail `json:"event"`
+	}{fmt.Sprintf("Successfully fetched event %d", id), event})
+}
+
+func (e Endpoints) read(ctx context.Context, id int, publicOnly bool) (Detail, error) {
+	var row row
+	err := e.DB.Get(ctx, &row, client.NewQuery("events/read/SELECT_event.sql", id, publicOnly))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Detail{}, notFound(id)
+	}
+	if err != nil {
+		return Detail{}, err
+	}
+	event, err := row.event(ctx, e.Files)
+	if err != nil {
+		return Detail{}, err
+	}
+	images, err := e.images(ctx, id)
+	return Detail{event, images}, err
+}
+
+// images returns links to an event's photos, oldest first. The flyer isn't one of them.
+func (e Endpoints) images(ctx context.Context, event int) ([]string, error) {
+	var rows []struct {
+		ID        string  `db:"image_id"`
+		Type      string  `db:"mimetype"`
+		ObjectKey string  `db:"object_key"`
+		AltText   *string `db:"alt_text"`
+	}
+	if err := e.DB.Select(ctx, &rows, client.NewQuery("events/images/list/SELECT_event_images.sql", event)); err != nil {
+		return nil, err
+	}
+	links := []string{} // so that none is [], not null
+	for _, row := range rows {
+		link, err := e.Files.ReadURL(ctx, row.ObjectKey)
+		if err != nil {
+			return nil, err
+		}
+		links = append(links, link)
+	}
+	return links, nil
+}
+
+func notFound(id int) error { return web.NotFound("No events found with eventId %d", id) }

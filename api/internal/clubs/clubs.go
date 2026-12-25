@@ -55,6 +55,22 @@ func RequireExists(ctx context.Context, db client.Runner, id int) error {
 	return nil
 }
 
+// RequireManager lets a club's e-board and owners through. An unknown club is a 404, and
+// anyone else gets a 403: admins too, since being one gives no rights over a club.
+func RequireManager(ctx context.Context, db client.Runner, student string, club int) error {
+	if err := RequireExists(ctx, db, club); err != nil {
+		return err
+	}
+	var manager bool
+	if err := db.Get(ctx, &manager, client.NewQuery("authorization/clubs/can_manage/IS_student_authorized_club.sql", student, club)); err != nil {
+		return err
+	}
+	if !manager {
+		return web.Forbidden("Only the club's e-board and owners can do this")
+	}
+	return nil
+}
+
 // VerifiedOnly reads the verified parameter of the public lists. Anyone can create a
 // club, so the lists leave out unverified ones unless they're asked for: decision 17 in
 // api/README.md.

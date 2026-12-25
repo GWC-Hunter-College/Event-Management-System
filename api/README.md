@@ -103,7 +103,7 @@ A JWT tells you *who* the caller is. Roles live in MySQL, and a handler only enf
 | Role | Stored as | Set by | Checked by |
 | --- | --- | --- | --- |
 | `member` | A `club_members (fk_student_id, fk_club_id)` row | [`POST /clubs/{clubId}/members/me`](endpoints/memberships.md#-post-clubsclubidmembersme) | Only by scoping queries to the caller, as `/me/events` does. |
-| `eboard` | `club_members.member_is_eboard = TRUE` | Nothing yet; [role changes are planned](endpoints/memberships.md#-put-clubsclubidmembersroles). | The [club](endpoints/internal.md#-club-role-check) and [event](endpoints/internal.md#-event-role-check) role checks, which no handler calls yet. |
+| `eboard` | `club_members.member_is_eboard = TRUE` | Nothing yet; [role changes are planned](endpoints/memberships.md#-put-clubsclubidmembersroles). | The [club](endpoints/internal.md#-club-role-check) and [event](endpoints/internal.md#-event-role-check) role checks, which no deployed handler calls. |
 | `owner` | `club_members.member_is_owner = TRUE` | Nothing yet; creating a club doesn't make you its owner. | The same unused role checks. The leave-club SQL refuses to delete an owner's membership. |
 | `admin` | An `admins (fk_student_id)` row | Nothing yet; [admin routes are planned](endpoints/admins.md). | Nothing; there's no [admin check](endpoints/internal.md#-admin-check) yet. |
 
@@ -202,8 +202,8 @@ Every route registered in [`gateway/routes`](../infrastructure/legacy/gateway/ro
 | **Internal** | | | | | | | | |
 | 🔵 | trigger | Cognito sign-up and sign-in | Upserts the student row from `sub` and `email`. | ✅ | | — | 1 | [internal.md](endpoints/internal.md#-cognito-student-sync-trigger) |
 | 🔵 | function | `RequireStudent` | Creates the caller's student row on first request if it's missing. | ✅ | [Built](internal/auth/auth.go) | — | 3 | [internal.md](endpoints/internal.md#-requirestudent-request-time-student-sync) |
-| 🔵 | function | Club role check | Is the caller e-board or owner of a club? No handler calls it yet. | 🟨 | | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
-| 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No handler calls it yet. | 🟨 | | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
+| 🔵 | function | Club role check | Is the caller e-board or owner of a club? No deployed handler calls it. | 🟨 | [Built](internal/clubs/clubs.go) | Now | 1 | [internal.md](endpoints/internal.md#-club-role-check) |
+| 🔵 | function | Event role check | Is the caller e-board or owner of a club linked to an event? No deployed handler calls it. | 🟨 | [Built](internal/events/events.go) | Now | 1 | [internal.md](endpoints/internal.md#-event-role-check) |
 | 🔵 | function | Admin check | Is the caller an admin? | ⬜ | | Later | 1 | [internal.md](endpoints/internal.md#-admin-check) |
 | 🔵 | function | Image metadata write | Stores image metadata after an upload. | ⬜ | | Now | 1 | [internal.md](endpoints/internal.md#-image-metadata-write-pdf-post-images) |
 | **Operational** | | | | | | | | |

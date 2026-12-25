@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/auth"
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/server"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/web"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/client"
 	"github.com/GWC-Hunter-College/Event-Management-System/database/dbtest"
 )
@@ -115,6 +117,22 @@ func parse(t testing.TB, text string) (value any) {
 		t.Fatalf("not JSON: %v\n%s", err, text)
 	}
 	return value
+}
+
+// WantRefusal checks the error that a permission check returned: its status and message,
+// or "" for none.
+func WantRefusal(t testing.TB, what string, err error, want string) {
+	t.Helper()
+	got := ""
+	var refusal *web.Error
+	if errors.As(err, &refusal) {
+		got = refusal.Error()
+	} else if err != nil {
+		t.Fatalf("%s: %v", what, err)
+	}
+	if got != want {
+		t.Errorf("%s: got %q, want %q", what, got, want)
+	}
 }
 
 // Response is what the server answered, and what it was asked.

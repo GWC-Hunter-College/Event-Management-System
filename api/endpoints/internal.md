@@ -63,6 +63,8 @@ It never updates the email of an existing row.
 
 **Status:** 🟨 Built but **not called by any handler**, so no club write is role-checked today.
 
+**In the new server:** built, `RequireManager` in [`internal/clubs/clubs.go`](../internal/clubs/clubs.go). It runs `EXISTS_club` first, so an unknown club is a `404`, and then the check: anyone but the club's e-board and owners gets a `403`. Admins do too ([decision 14](../README.md#decisions)).
+
 **Known issues:**
 
 - It isn't enough for owner-only rules such as [`PUT /clubs/{clubId}/members/roles`](memberships.md#-put-clubsclubidmembersroles).
@@ -81,6 +83,8 @@ It never updates the email of an existing row.
 **Errors:** `ErrNoSub` for an empty `sub`; `ErrBadEvent` when `eventId <= 0`.
 
 **Status:** 🟨 Built but not called by any handler. It's meant for the planned [`/auth/events`](event-management.md) routes.
+
+**In the new server:** built, `RequireManager` in [`internal/events/events.go`](../internal/events/events.go). The check says no for an event that doesn't exist too, so `SELECT_event_status` runs first: an unknown or deleted event is a `404`. After that, anyone but the e-board and owners of the event's clubs gets a `403`, and that includes admins and the event's author ([decision 14](../README.md#decisions)).
 
 **Known issues:**
 

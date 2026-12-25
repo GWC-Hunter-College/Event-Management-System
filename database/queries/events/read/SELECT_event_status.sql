@@ -1,9 +1,9 @@
 -- SELECT_event_status.sql
 -- Does: reads an event's status, as an existence and visibility check.
--- Used by: GET /events/{eventId}/images (posted or cancelled, else 404),
---   GET /clubs/{clubId}/events/{eventId}/images, the event image signers and confirms (404),
---   and PATCH and DELETE /auth/events/{eventId} after an UPDATE that affected 0 rows
---   (no row means 404, a row means the transition wasn't allowed, 400).
+-- Used by: every /auth/events/{eventId} route but restore, and the event image signers and
+--   confirms, before IS_student_authorized_event.sql (no row is 404).
+--   GET /events/{eventId}/images and GET /clubs/{clubId}/events/{eventId}/images
+--   (404 unless posted or cancelled).
 -- Params, in order:
 --   1. event id
 -- Returns: one row (status), or no row when the event doesn't exist or is soft-deleted.

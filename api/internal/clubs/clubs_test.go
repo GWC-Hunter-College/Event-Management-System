@@ -1,10 +1,12 @@
 package clubs_test
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
 	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/apitest"
+	"github.com/GWC-Hunter-College/Event-Management-System/api/internal/clubs"
 )
 
 func TestList(t *testing.T) {
@@ -92,5 +94,27 @@ func TestGet(t *testing.T) {
 	api.Get("", "/clubs/999").WantError(404, "Club with id 999 not found")
 	for _, id := range []string{"gwc", "0", "-2", "2.0", "2147483648", "2%20OR%201=1"} {
 		api.Get("", "/clubs/"+id).WantError(400, "clubId must be a positive integer")
+	}
+}
+
+func TestRequireManager(t *testing.T) {
+	t.Parallel()
+	api := apitest.New(t)
+	const refused = "403: Only the club's e-board and owners can do this"
+	for _, test := range []struct {
+		who, student string
+		club         int
+		want         string // "" when they're let through
+	}{
+		{"an owner", apitest.Kelly, apitest.GWC, ""},
+		{"an e-board member", apitest.Anthony, apitest.GWC, ""},
+		{"an owner of an unverified club", apitest.Maria, apitest.Cooking, ""},
+		{"a member", apitest.Li, apitest.GWC, refused},
+		{"an owner of another club", apitest.Kelly, apitest.HunterCS, refused},
+		{"an admin", apitest.Fatima, apitest.GWC, refused},
+		{"a student in no club", apitest.Newcomer, apitest.GWC, refused},
+		{"an unknown club", apitest.Kelly, 999, "404: Club with id 999 not found"},
+	} {
+		apitest.WantRefusal(t, test.who, clubs.RequireManager(context.Background(), api.DB, test.student, test.club), test.want)
 	}
 }

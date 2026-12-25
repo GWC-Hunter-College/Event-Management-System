@@ -243,6 +243,8 @@ Note the legacy parameter orders: `IS_student_authorized_event.sql` takes the ev
 | Is owner | `authorization/clubs/is_owner/IS_club_owner.sql` | `role = 'owner'` in the club. |
 | Is admin | `authorization/admins/is_admin/IS_admin.sql` | Has an `admins` row. |
 
+A check on something that doesn't exist says no, which would turn a `404` into a `403`. So `clubs/get/EXISTS_club.sql` runs before the club checks, and `events/read/SELECT_event_status.sql` before the can-manage-event check.
+
 ### Fixed defects
 
 Each fix is in the module's copy only; `infrastructure/legacy` is unchanged.
@@ -302,7 +304,6 @@ Reads with a follow-up check, not a transaction: `GET /events/{eventId}` is `SEL
 **Where a SQL header names more callers than this table.** A few file headers list endpoints that the orders above don't need, because an earlier statement already settles the answer. The endpoint docs follow this table. The headers are to be corrected the next time those files change (this pass changed docs only):
 
 - `announcements/read/SELECT_announcement_status.sql` names `PATCH` and `DELETE /auth/announcements/{announcementId}`. **No endpoint runs it.** `PATCH` already holds the row from `SELECT_announcement_for_update`, so 0 rows from `UPDATE_announcement_status_posted` can only be `400`; 0 rows from the soft delete is `404` either way. Whether to keep it is an [open question](#open-questions).
-- `events/read/SELECT_event_status.sql` names `PATCH` and `DELETE /auth/events/{eventId}` for the same 0-row check, which they don't need for the same reasons. The gallery reads and the event image signers do run it.
 - `authorization/clubs/is_owner/IS_club_owner.sql` names `DELETE /clubs/{clubId}/members/me`. The leave flow runs `IS_club_member.sql` instead; with the owner rows locked, a member whose delete affected 0 rows is the last owner.
 - `clubs/get/EXISTS_club.sql` names `DELETE /clubs/{clubId}/members/me` and `POST /clubs/{clubId}/thumbnails/confirm`. Their `404`s come from `IS_club_member.sql` and `SELECT_club_logo_for_update.sql`.
 

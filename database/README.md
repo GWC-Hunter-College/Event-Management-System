@@ -1,6 +1,6 @@
 # Database module
 
-The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 85 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). The new API server in [`api/`](../api/README.md#running-the-server) uses it, but isn't deployed yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/). The module has no migration runner.
+The provider-independent MySQL database module: the baseline schema, development seed data, database-facing models, the application's SQL, and a Go client. It holds one baseline schema (up and down), one seed, 87 SQL query files covering every documented endpoint that's needed Now or Later, and an independent Go client. Integration tests run all of it against a real MySQL ([how](#running-the-tests)). The new API server in [`api/`](../api/README.md#running-the-server) uses it, but isn't deployed yet: every deployed handler still runs from [`infrastructure/legacy/`](../infrastructure/legacy/). The module has no migration runner.
 
 This file is also the map of every query the API needs, as [33 query groups](#query-groups), each linked to its SQL and the endpoints it serves. The [directory layout](#directory-layout) lists every file, and [Transactions](#transactions) gives the order and boundary of every endpoint that runs more than one statement.
 
@@ -81,7 +81,7 @@ Once a real database exists, changes go in new dated migrations after the baseli
 | `clubs` | Club identity, unique name, logo image | Every club read; create, rename, logo confirm, takedown. |
 | `club_info` | Website URL and description | Create; upserted by club update. |
 | `club_members` | Membership, with one `role`: `member`, `eboard`, or `owner` | Join, leave (never the last owner), owner on create, member list, role update, authorization. |
-| `verified_clubs` | Directory approval | Verified filter; verify and unverify. |
+| `verified_clubs` | Directory approval, which image uploads need too | Verified filter; upload checks; verify and unverify. |
 | `admins` | Global administrators; never empty once the first is created | Admin check and admin CRUD; the last admin can't be removed. |
 | `topics` | The fixed topic list, loaded by the baseline | Referenced by `club_tags`. |
 | `club_tags` | Up to three topics per club, in order | Replaced by create and update; read through `club_details`. |
@@ -206,10 +206,12 @@ queries/
 │   ├── clubs/
 │   │   ├── can_manage/IS_student_authorized_club.sql   fixed
 │   │   ├── is_member/IS_club_member.sql
-│   │   └── is_owner/IS_club_owner.sql
+│   │   ├── is_owner/IS_club_owner.sql
+│   │   └── is_verified/IS_club_verified.sql
 │   ├── events/
 │   │   ├── can_manage/IS_student_authorized_event.sql  fixed
-│   │   └── manages_owner_club/IS_student_owner_club_manager.sql
+│   │   ├── manages_owner_club/IS_student_owner_club_manager.sql
+│   │   └── is_host_verified/IS_event_host_verified.sql
 │   ├── announcements/
 │   │   ├── can_manage/IS_student_authorized_announcement.sql
 │   │   └── manages_owner_club/IS_student_announcement_owner_club_manager.sql
@@ -226,7 +228,7 @@ queries/
         └── DELETE_admin.sql
 ```
 
-Totals: 85 files: 8 legacy, 13 fixed, 64 new. Names follow the existing prefixes: `SELECT_`, `INSERT_`, `UPDATE_`, `DELETE_`, `UPSERT_`, `EXISTS_`, `IS_`. The soft deletes and the restore are `UPDATE_…` because the statement is an `UPDATE`; `DELETE_` is for the purge, link removals, leaving a club, and removing an admin.
+Totals: 87 files: 8 legacy, 13 fixed, 66 new. Names follow the existing prefixes: `SELECT_`, `INSERT_`, `UPDATE_`, `DELETE_`, `UPSERT_`, `EXISTS_`, `IS_`. The soft deletes and the restore are `UPDATE_…` because the statement is an `UPDATE`; `DELETE_` is for the purge, link removals, leaving a club, and removing an admin.
 
 Note the legacy parameter orders: `IS_student_authorized_event.sql` takes the event id first, while every other authorization query takes the student id first, and `INSERT_club_member.sql` takes the club id first.
 
@@ -242,6 +244,10 @@ Note the legacy parameter orders: `IS_student_authorized_event.sql` takes the ev
 | Manages the announcement's owning club | `authorization/announcements/manages_owner_club/IS_student_announcement_owner_club_manager.sql` | E-board or owner of the owning club only. Used by restore, with the admin check. |
 | Is owner | `authorization/clubs/is_owner/IS_club_owner.sql` | `role = 'owner'` in the club. |
 | Is admin | `authorization/admins/is_admin/IS_admin.sql` | Has an `admins` row. |
+| Club is verified | `authorization/clubs/is_verified/IS_club_verified.sql` | The club has a `verified_clubs` row. |
+| Event's host is verified | `authorization/events/is_host_verified/IS_event_host_verified.sql` | The event's **owning** club has a `verified_clubs` row. |
+
+The last two are about a club, not the caller. Image uploads run them after the can-manage check.
 
 A check on something that doesn't exist says no, which would turn a `404` into a `403`. So `clubs/get/EXISTS_club.sql` runs before the club checks, and `events/read/SELECT_event_status.sql` before the can-manage-event check.
 
@@ -392,7 +398,7 @@ Legacy access is implemented by [`query_client.go`](../infrastructure/legacy/uti
 - `Get`, `Select`, and `Exec` don't use context-aware database methods.
 - The unused `ChangeDatabase` helper concatenates `USE ` with a caller-supplied database name; the module doesn't include it.
 
-The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transactions. `WithTx(ctx, func(tx *client.Tx) error)` runs a function in one transaction: it commits when the function returns nil, and rolls back when it returns an error or panics. When two transactions block each other, MySQL undoes one (error 1213), and `WithTx` runs its function again, up to three times in all. `Tx` has the same `Get`, `Select`, and `Exec`, and `Runner` is the interface both satisfy. `Violates(err, "uq_clubs_name")` says whether a write was refused by the constraint of that name. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 85 query files and reads their complete bytes.
+The module's [`client/`](client/) accepts caller-supplied `mysql.Config` and propagates request contexts through `Get`, `Select`, `Exec`, and transactions. `WithTx(ctx, func(tx *client.Tx) error)` runs a function in one transaction: it commits when the function returns nil, and rolls back when it returns an error or panics. When two transactions block each other, MySQL undoes one (error 1213), and `WithTx` runs its function again, up to three times in all. `Tx` has the same `Get`, `Select`, and `Exec`, and `Runner` is the interface both satisfy. `Violates(err, "uq_clubs_name")` says whether a write was refused by the constraint of that name. `Open` creates a lazy pool without dialing; `Ping(ctx)` explicitly checks connectivity. AWS secret retrieval and RDS endpoint resolution are outside this module. [`queries.Load`](queries/queries.go) embeds all 87 query files and reads their complete bytes.
 
 Client configuration the baseline needs ([T1](docs/schema-review.md#t1-store-start-and-end-in-utc)): `ParseTime = true`, `Loc = UTC`, and `Params["time_zone"] = "'+00:00'"`. The go-sql-driver default `clientFoundRows = false` is assumed: affected-row counts are *changed* rows, which the 0-row checks above rely on. The driver's default collation, `utf8mb4_general_ci`, works. A query that compares a column with a `CAST` parameter in a derived table has to name the tables' collation ([why](#fixed-defects)).
 
@@ -472,12 +478,12 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 ### 13. Club authorization
 
 **Status:** ✅ · **Endpoints:** 🔵 club role check, used by every club write.
-**Files:** `authorization/clubs/can_manage/IS_student_authorized_club.sql` (fixed: reads `role`), `is_member/IS_club_member.sql`, `is_owner/IS_club_owner.sql`.
+**Files:** `authorization/clubs/can_manage/IS_student_authorized_club.sql` (fixed: reads `role`), `is_member/IS_club_member.sql`, `is_owner/IS_club_owner.sql`, and `is_verified/IS_club_verified.sql` for logo uploads.
 
 ### 14. Event authorization
 
 **Status:** ✅ · **Endpoints:** 🔵 event role check, used by every `/auth/events` route and the event image routes.
-**Files:** `authorization/events/can_manage/IS_student_authorized_event.sql` (fixed: reads `role`), and `manages_owner_club/IS_student_owner_club_manager.sql` for restore. An event's author or an admin gets no rights of their own ([decision 14](../api/README.md#decisions)).
+**Files:** `authorization/events/can_manage/IS_student_authorized_event.sql` (fixed: reads `role`), `manages_owner_club/IS_student_owner_club_manager.sql` for restore, and `is_host_verified/IS_event_host_verified.sql` for image uploads. An event's author or an admin gets no rights of their own ([decision 14](../api/README.md#decisions)).
 
 ### 15. Event-image metadata confirmation
 
@@ -602,7 +608,7 @@ Each group lists its endpoints (the access marker and status are the endpoint's,
 | 1 | Baseline schema, down file, and seed | ✅ | Applied, dropped, and rebuilt on local MySQL 8.0.46. |
 | 2 | Queries for every endpoint needed Now or Later | ✅ | 30 of 33 groups; see the [summary](#query-group-summary). |
 | 3 | Injected MySQL configuration instead of AWS-coupled connection creation | 🟨 | The independent client exists. The AWS Secrets Manager/RDS adapter and the caller cutover don't. |
-| 4 | Automated query tests against MySQL | ✅ | All 85 files, the schema, the seed, and the transactions, on every pull request. See [Running the tests](#running-the-tests). |
+| 4 | Automated query tests against MySQL | ✅ | All 87 files, the schema, the seed, and the transactions, on every pull request. See [Running the tests](#running-the-tests). |
 | 5 | Go models matching the baseline | ⬜ | See [Shared application query access](#shared-application-query-access). |
 | 6 | A migration runner | ⬜ | [Future work](docs/schema-review.md#future-work-a-migration-runner), for when a live database exists. |
 | 7 | The purge and restore endpoints | ⬜ | Only their SQL exists; the purge's S3 deletes need the storage adapter. |
@@ -629,7 +635,7 @@ Product and data decisions the code doesn't settle:
 - `database/migrations/migrations.go`: embeds the schema and seed files, for the tests. Nothing applies them to a real database.
 - `database/migrations/history/`: the older schema and seed files, never applied.
 - `database/models/`: the five legacy model files, unchanged.
-- `database/queries/`: the 85 query files, `queries.go` (the embed list and `Load`), and the tests.
+- `database/queries/`: the 87 query files, `queries.go` (the embed list and `Load`), and the tests.
 - `database/dbtest/`: test databases for this module's tests and the API's: the server from `EMS_TEST_MYSQL_DSN`, the `ems_test_` prefix, the frozen clock, and loading the schema and seed.
 - `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers, used by [`api/`](../api/LAYOUT.md). Its `mysql_*_test.go` files are the module's integration tests.
 

@@ -322,11 +322,11 @@ The server takes a few seconds to start, and the tests about 15. `-count=1` stop
 - **Clock.** Each connection's `timestamp` is fixed, so `CURRENT_TIMESTAMP` and `UTC_TIMESTAMP()` stand still. Tests check a 30-day limit to the second by moving the clock.
 - **CI.** [`backend-ci.yml`](../.github/workflows/backend-ci.yml) runs them on every pull request, whatever its base branch, and on pushes to `staging`. There, a missing `EMS_TEST_MYSQL_DSN` is a failure, not a skip.
 
-The integration tests are the `client/mysql_*_test.go` files:
+The [`dbtest`](dbtest/) package makes the databases, for this module's tests and the API's. The integration tests are the `client/mysql_*_test.go` files:
 
 | File | Covers |
 | --- | --- |
-| `mysql_harness_test.go` | The server, the test databases, the clock, and helpers. |
+| `mysql_harness_test.go` | A client on a test database from [`dbtest/`](dbtest/), and helpers. |
 | `mysql_schema_test.go` | Up, down, up; the constraints. |
 | `mysql_seed_test.go` | The facts in the seed's header. The seed's rows by name. |
 | `mysql_queries_test.go` | One test for every query file, and the check that none is missing. |
@@ -604,9 +604,11 @@ Product and data decisions the code doesn't settle:
 - `database/go.mod` and `go.sum`: the independent module (Go 1.23.0 directive, Go 1.24.3 toolchain).
 - `database/migrations/schema/`: the baseline up and down files.
 - `database/migrations/seed/`: the development seed.
+- `database/migrations/migrations.go`: embeds the schema and seed files, for the tests. Nothing applies them to a real database.
 - `database/migrations/history/`: the older schema and seed files, never applied.
 - `database/models/`: the five legacy model files, unchanged.
 - `database/queries/`: the 83 query files, `queries.go` (the embed list and `Load`), and the tests.
+- `database/dbtest/`: test databases for this module's tests and the API's: the server from `EMS_TEST_MYSQL_DSN`, the `ems_test_` prefix, the frozen clock, and loading the schema and seed.
 - `database/client/`: provider-independent pool, context-aware query methods, and transaction helpers; no callers yet. Its `mysql_*_test.go` files are the module's integration tests.
 
 To run the tests, see [Running the tests](#running-the-tests). None of them connect to AWS.
